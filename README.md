@@ -29,11 +29,8 @@ ln -s /caminho/real/da/pasta/ISIC-2019 ISIC-2019
   causa da CPU fraca), redimensionado (lado menor = 450, antialias) com recorte central quadrado e salvo em
   `cache/{train,test}_450.npy` (uint8 `[N,3,450,450]`, ~15 GB + ~5 GB, lido com mmap). As próximas execuções
   só leem o cache. `--rebuild-cache` refaz.
-- **Rótulo binário:** maligno = MEL, BCC, SCC; benigno = NV, BKL, DF, VASC. Linhas sem classe/UNK são descartadas.
-- **AK** (queratose actínica, pré-maligna) é **descartada por padrão** (`--ak drop`), no treino, na validação e no
-  teste, por não ser claramente benigna nem maligna. Use `--ak benign` ou `--ak malignant` para incluí-la.
-  Resultados obtidos com valores diferentes de `--ak` usam conjuntos diferentes e não são comparáveis. Mudar a opção
-  não exige refazer o cache.
+- **Rótulo binário:** maligno = MEL, BCC, SCC; benigno = NV, BKL, DF, VASC (e AK, se não for descartada).
+- **Classes descartadas:** por padrão, **UNK e AK** (ver [`--drop`](#descartar-classes---drop)).
 - **Validação:** 15% do `train/`, separada **por lesão** (`lesion_id` do Metadata) para não vazar imagens da mesma
   lesão entre treino e validação, estratificada por classe, seed fixa. O `test/` é usado só no teste final.
   Os ids de cada split ficam em `outputs/split.json`.
@@ -61,7 +58,25 @@ python main.py --clear --all
 ```
 
 Opções úteis: `--gpu`, `--data-root`, `--models` ou `--all` (um ou outro), `--clear`, `--out-dir`, `--epochs`, `--lr`, `--patience`, `--freeze-epochs`, `--batch-size`,
-`--img-size`, `--num-workers`, `--ak`, `--cache-dir`, `--rebuild-cache`, `--cache-ram` (cache inteiro na RAM, ~15 GB), `--compile`, `--no-pretrained`, `--seed`.
+`--img-size`, `--num-workers`, `--drop`, `--cache-dir`, `--rebuild-cache`, `--cache-ram` (cache inteiro na RAM, ~15 GB), `--compile`, `--no-pretrained`, `--seed`.
+
+### Descartar classes (`--drop`)
+Remove do treino, da validação **e do teste** as imagens das classes indicadas (colunas do `GroundTruth.csv`).
+Aceita uma ou várias, sem diferenciar maiúsculas: `mel nv bcc ak bkl df vasc scc unk`.
+
+```bash
+python main.py                          # padrão: remove unk e ak
+python main.py --drop ak df vasc        # remove unk (sempre), ak, df e vasc
+python main.py --drop df                # remove unk e df; AK volta, rotulada como benigna
+python main.py --drop                   # remove só unk
+```
+
+- A lista passada **substitui** o padrão: para continuar sem AK, inclua `ak`.
+- **UNK é sempre removida**, pois não tem rótulo benigno/maligno.
+- Precisa sobrar ao menos uma classe maligna e uma benigna. Por exemplo, `--drop mel bcc scc` é lido normalmente,
+  mas o programa para antes de treinar (e antes de `--clear` apagar algo), porque não restaria nenhuma maligna.
+- AK, quando mantida, é sempre benigna.
+- Execuções com `--drop` diferentes usam conjuntos diferentes e não são comparáveis. O cache não precisa ser refeito.
 
 ### Execuções acumuladas
 Os resultados em `outputs/` são **mantidos entre execuções** (exceto com `--clear`). Cada execução escreve apenas
@@ -73,7 +88,7 @@ nos modelos pedidos:
 - a tabela no terminal lista todos, marcando com `*` os treinados nesta execução.
 
 Cuidados:
-- Execuções com opções diferentes (`--ak`, `--subset`, `--seed`, `--epochs`...) aparecem lado a lado, mas podem não
+- Execuções com opções diferentes (`--drop`, `--subset`, `--seed`, `--epochs`...) aparecem lado a lado, mas podem não
   ser comparáveis. Para separar experimentos, use `--out-dir`.
 - `split.json` descreve o split da última execução.
 - Se um novo treino for interrompido, o `best.pt` daquele modelo pode já ser o novo enquanto as métricas ainda são

@@ -9,7 +9,8 @@ Pipeline:
    redimensionados (lado menor -> `cache_size`, recorte central quadrado) e gravados em um cache
    uint8 [N,3,S,S] (.npy, lido com mmap) em `cache_dir`. As execuções seguintes só leem o cache.
 2. Rótulo binário a partir das 8 classes: maligno = MEL, BCC, SCC; benigno = NV, BKL, DF, VASC.
-   AK (queratose actínica, pré-maligna) é controlada por `cfg.ak` (drop, o padrão | benign | malignant).
+   AK (queratose actínica, pré-maligna) conta como benigna se não for descartada. As classes em `cfg.drop`
+   são removidas (padrão: UNK e AK); linhas UNK ou sem classe são sempre removidas.
 3. Validação = parte do treino, separada por *lesão* (lesion_id do Metadata) para evitar vazamento
    entre imagens da mesma lesão, estratificada por classe. O teste é o conjunto `test/`.
 """
@@ -60,13 +61,20 @@ def _read_groups(meta_path, ids):
     return [lesion.get(i, i) for i in ids]
 
 
-def _binary_labels(cls, ak):
+def check_drop(drop):
+    """Garante que, sem as classes descartadas, ainda restam malignas e benignas."""
+    kept = [c for c in CLASSES if c not in drop]
+    for label, found in (("maligna", any(c in MALIGNANT for c in kept)),
+                         ("benigna", any(c not in MALIGNANT for c in kept))):
+        if not found:
+            raise ValueError(f"--drop {' '.join(drop)} não deixa nenhuma classe {label}: "
+                             "a classificação maligno x benigno precisa das duas")
+
+
+def _binary_labels(cls, drop):
     """cls (0..7) -> (rótulos 0/1, máscara das amostras mantidas)."""
-    mal = set(MALIGNANT) | ({"AK"} if ak == "malignant" else set())
-    lut = np.array([1 if c in mal else 0 for c in CLASSES])
-    keep = np.ones(len(cls), dtype=bool)
-    if ak == "drop":
-        keep = cls != CLASSES.index("AK")
+    lut = np.array([1 if c in MALIGNANT else 0 for c in CLASSES])
+    keep = ~np.isin(cls, [CLASSES.index(c) for c in drop if c in CLASSES])  # UNK já saiu em _read_gt
     return lut[cls], keep
 
 
@@ -127,7 +135,7 @@ def load_split(cfg, split):
             json.dump(ids, f)  # gravado por último: marca o cache como completo
 
     images = np.load(cache, mmap_mode=None if cfg.cache_ram else "r")
-    labels, keep = _binary_labels(cls, cfg.ak)
+    labels, keep = _binary_labels(cls, cfg.drop)
     return {"images": images, "labels": labels, "keep": np.flatnonzero(keep).tolist(),
             "ids": ids, "groups": groups}
 

@@ -6,6 +6,7 @@ Exemplos (dataset em ./ISIC-2019, GPU 1 por padrão; o cache de imagens é criad
     python main.py --all                                       # todos os modelos disponíveis
     python main.py --gpu 0                                     # usa outra GPU
     python main.py --clear                                     # apaga outputs/ antes de treinar
+    python main.py --drop ak df vasc                           # remove essas classes (padrão: unk ak)
 """
 import argparse
 import gc
@@ -20,7 +21,7 @@ import torch
 from torchinfo import summary
 
 from config import AVAILABLE_MODELS, DEFAULT_MODELS, Config
-from data.dataset import make_loaders
+from data.dataset import CLASSES, check_drop, make_loaders
 from engine.metrics import compute_metrics, roc_auc, roc_curve, youden_threshold
 from engine.train import fit, predict
 from models.factory import build_model
@@ -51,15 +52,17 @@ def parse_args():
     ap.add_argument("--cache-ram", action="store_true")
     ap.add_argument("--cache-dir", default=Config.cache_dir)
     ap.add_argument("--rebuild-cache", action="store_true", help="refaz o cache de imagens")
-    ap.add_argument("--ak", choices=["drop", "benign", "malignant"], default=Config.ak,
-                    help="como tratar AK (queratose actínica): descartar (padrão), benigno ou maligno")
+    ap.add_argument("--drop", nargs="*", type=str.upper, choices=[*CLASSES, "UNK"], default=Config().drop,
+                    metavar="CLASSE",
+                    help="classes (colunas do CSV) a remover, ex.: --drop ak df vasc. Substitui o padrão "
+                         "(unk ak); UNK é sempre removida. Opções: " + " ".join([*CLASSES, "UNK"]).lower())
     ap.add_argument("--compile", action="store_true")
     ap.add_argument("--seed", type=int, default=Config.seed)
     a = ap.parse_args()
     return Config(data_root=a.data_root, gpu=a.gpu, out_dir=a.out_dir,
                   models=list(AVAILABLE_MODELS) if a.all else a.models, pretrained=not a.no_pretrained,
                   epochs=a.epochs, lr=a.lr, patience=a.patience, freeze_epochs=a.freeze_epochs,
-                  num_workers=a.num_workers, cache_ram=a.cache_ram, cache_dir=a.cache_dir, rebuild_cache=a.rebuild_cache, ak=a.ak, subset=a.subset,
+                  num_workers=a.num_workers, cache_ram=a.cache_ram, cache_dir=a.cache_dir, rebuild_cache=a.rebuild_cache, drop=sorted({"UNK", *a.drop}), subset=a.subset,
                   batch_size=a.batch_size, img_size=a.img_size, compile=a.compile, seed=a.seed, clear=a.clear)
 
 
@@ -108,12 +111,14 @@ def run_model(name, cfg):
 
 def main():
     cfg = parse_args()
+    check_drop(cfg.drop)  # antes de qualquer coisa (inclusive do --clear)
     torch.backends.cudnn.benchmark = True
     device = cfg.device
     if device.type == "cuda":
         torch.cuda.set_device(device)
     name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
     print(f"device: {device} ({name}) | torch {torch.__version__}")
+    print("classes descartadas:", " ".join(cfg.drop))
     if cfg.clear:
         # Só apaga depois de validar a GPU e o dataset, para não perder resultados à toa.
         if not os.path.isdir(cfg.data_root):

@@ -117,6 +117,7 @@ utils/plots.py       curvas, ROC, matriz de confusão, comparação
 utils/results.py     junta os resultados de execuções anteriores em summary.json
 utils/seed.py        reprodutibilidade
 viewer/index.html    visualizador web dos resultados (ver seção abaixo)
+snapshot.sh          gera o snapshot .html dos resultados pelo terminal
 ```
 
 ## Arquiteturas
@@ -180,6 +181,18 @@ python -m http.server 8000     # depois abra http://localhost:8000/viewer/
 ```
 Se o treino roda em outra máquina: `ssh -L 8000:localhost:8000 usuario@servidor`, rode o servidor lá e abra
 `http://localhost:8000/viewer/` localmente (ou copie `outputs/` e use a forma 2).
+
+### Snapshot pelo terminal (`snapshot.sh`)
+Gera o mesmo `.html` autossuficiente sem abrir o navegador, útil no servidor depois do treino:
+
+```bash
+./snapshot.sh                          # outputs/ -> isic2019_snapshot_AAAA-MM-DD_HHMM.html
+./snapshot.sh outputs/smoke            # outra pasta de resultados
+./snapshot.sh outputs relatorio.html   # escolhe o nome do arquivo
+```
+
+Precisa apenas de `python3`. Como não há uma página aberta para copiar, o snapshot abre na visão padrão (Visão
+geral, limiar de Youden, todas as métricas ligadas).
 
 ## Data augmentation
 Implementada em `data/augment.py` (`augment_train`), roda na GPU, só no **treino**. Cada imagem do batch recebe

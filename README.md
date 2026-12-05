@@ -165,9 +165,15 @@ o torchvision não a inclui.
 
 ## Visualizador de resultados (`viewer/index.html`)
 Página única (sem dependências) para explorar o que o `main.py` gera em `outputs/`: tabela comparativa
-ordenável, ranking por métrica, gráfico de barras por modelo (gerado dos `.json`, com métricas liga/desliga na legenda), curvas por época sobrepostas, detalhe por modelo (métricas, matriz de
+ordenável, gráfico de barras por modelo (gerado dos `.json`, com métricas liga/desliga na legenda), curvas por época sobrepostas, detalhe por modelo (métricas, matriz de
 confusão, imagens `history/roc/confusion.png`, torchinfo), visualização dos `.json` e download de um
 **JSON combinado** com métricas e histórico de todos os modelos.
+
+No fim da Visão geral, **Estatísticas do treinamento** mostra o que não depende da arquitetura: classes usadas e
+descartadas, tamanho dos splits, épocas, paciência, learning rate, otimizador, dispositivo etc. Esses dados vêm da
+chave `run` de cada `metrics.json`. Se os modelos acumulados foram treinados com valores diferentes, cada valor
+aparece destacado com os modelos que o usaram. Resultados gerados antes dessa chave existir precisam ser treinados
+de novo para aparecer no bloco.
 
 O botão **Salvar snapshot** gera um único `.html` com os dados e imagens carregados e a visão atual (aba, limiar,
 métricas ligadas etc.). O arquivo abre em qualquer navegador, sem servidor nem a pasta `outputs/`.
@@ -252,3 +258,4 @@ acontecer só onde compensa. Note que as losses e probabilidades são calculadas
 split.json  summary.json  comparison.png
 <modelo>/best.pt  history.json  history.png  metrics.json  roc.png  confusion.png  summary.txt
 ```
+O `metrics.json` traz as métricas de teste, o número de parâmetros e a configuração do treino (`run`).

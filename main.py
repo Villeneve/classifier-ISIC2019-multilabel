@@ -21,7 +21,7 @@ import torch
 from torchinfo import summary
 
 from config import AVAILABLE_MODELS, DEFAULT_MODELS, Config
-from data.dataset import CLASSES, check_drop, make_loaders
+from data.dataset import CLASSES, MALIGNANT, check_drop, make_loaders
 from engine.metrics import compute_metrics, roc_auc, roc_curve, youden_threshold
 from engine.train import fit, predict
 from models.factory import build_model
@@ -66,6 +66,28 @@ def parse_args():
                   batch_size=a.batch_size, img_size=a.img_size, compile=a.compile, seed=a.seed, clear=a.clear)
 
 
+def run_info(cfg, counts, pos_weight):
+    """Configuração do treino que não depende da arquitetura (exibida na Visão geral do visualizador)."""
+    kept = [c for c in CLASSES if c not in cfg.drop]
+    cuda = cfg.device.type == "cuda"
+    return {
+        "classes_malignant": [c for c in kept if c in MALIGNANT],
+        "classes_benign": [c for c in kept if c not in MALIGNANT],
+        "classes_dropped": list(cfg.drop),
+        "splits": {k: {"total": n, "malignant": mal, "benign": n - mal} for k, (n, mal) in counts.items()},
+        "pos_weight": round(pos_weight, 4),
+        "val_frac": cfg.val_frac, "subset": cfg.subset, "cache_size": cfg.cache_size, "seed": cfg.seed,
+        "epochs": cfg.epochs, "patience": cfg.patience, "freeze_epochs": cfg.freeze_epochs,
+        "lr": cfg.lr, "weight_decay": cfg.weight_decay, "pretrained": cfg.pretrained,
+        "batch_size_flag": cfg.batch_size, "img_size_flag": cfg.img_size,  # 0 = padrão de cada modelo
+        "optimizer": "AdamW", "scheduler": "CosineAnnealingLR", "loss": "BCEWithLogitsLoss",
+        "monitor": "AUC de validação",
+        "precision": "bf16" if cuda else "fp32", "compile": cfg.compile,
+        "num_workers": cfg.num_workers, "cache_ram": cfg.cache_ram,
+        "device": torch.cuda.get_device_name(cfg.device) if cuda else "CPU", "torch": torch.__version__,
+    }
+
+
 def run_model(name, cfg):
     out = os.path.join(cfg.out_dir, name)
     os.makedirs(out, exist_ok=True)
@@ -93,7 +115,7 @@ def run_model(name, cfg):
     thr = youden_threshold(yv, pv)
     pt, yt, _ = predict(fwd, loaders["test"], device, size, desc="test")
     res = {"test_youden": compute_metrics(yt, pt, thr), "test_0.5": compute_metrics(yt, pt, 0.5),
-           "params": info.total_params}
+           "params": info.total_params, "run": run_info(cfg, counts, pos_weight)}
     with open(os.path.join(out, "metrics.json"), "w") as f:
         json.dump(res, f, indent=2)
 

@@ -83,7 +83,7 @@ snapshot = {
     "models": models,
     "files": files,
     # estado inicial da página (o botão grava o estado que está na tela; aqui é o padrão)
-    "view": {"tab": "overview", "thr": "test_youden", "sort": {"key": "auc", "dir": -1}, "barKey": "auc",
+    "view": {"tab": "overview", "thr": "test_youden", "sort": {"key": "auc", "dir": -1},
              "curve": "val_auc", "current": models[0], "sel": models, "hidden": [], "open": [],
              "scrollY": 0, "barScroll": 0},
 }

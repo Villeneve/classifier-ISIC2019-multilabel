@@ -67,11 +67,6 @@ tbody tr:last-child { border-bottom: 0; }
 tbody tr:hover { background: var(--hover); }
 td.best { font-weight: 600; color: var(--accent); }
 td.name { font-weight: 500; }
-.bars { display: grid; gap: 10px; }
-.bar { display: grid; grid-template-columns: 150px 1fr 56px; gap: 12px; align-items: center; font-size: 13px; }
-.bar .track { height: 8px; background: var(--hover); border-radius: 99px; overflow: hidden; }
-.bar .fill { height: 100%; background: var(--accent); border-radius: 99px; }
-.bar .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 13px; border-radius: 99px; box-shadow: none; }
 .chip i, .tip i, .legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -124,7 +119,16 @@ dialog { border: 0; background: transparent; padding: 0; max-width: 94vw; max-he
 dialog::backdrop { background: rgba(0,0,0,.72); }
 dialog img { max-width: 94vw; max-height: 90vh; border-radius: 10px; background: #fff; display: block; }
 .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
-@media (max-width: 560px) { .bar { grid-template-columns: 96px 1fr 48px; } }
+.info { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.info h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.info dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 13px; }
+.info dt { color: var(--muted); }
+.info dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.info dd.varies { color: var(--s2); }
+.info table { font-size: 13px; }
+.info th, .info td { padding: 6px 8px; }
+.info th { cursor: default; }
+.info tbody tr, .info tbody tr:hover { cursor: default; background: none; }
 </style>
 </head>
 <body>
@@ -175,7 +179,7 @@ const TABS = [['overview', 'Visão geral'], ['curves', 'Curvas'], ['models', 'Mo
 
 const S = {
   src: null, urls: {}, models: [], metrics: {}, hist: {}, color: {},
-  thr: 'test_youden', sort: { key: 'auc', dir: -1 }, barKey: 'auc',
+  thr: 'test_youden', sort: { key: 'auc', dir: -1 },
   curve: 'val_auc', sel: new Set(), current: null, tab: 'overview', hidden: new Set(),
 };
 
@@ -397,7 +401,7 @@ async function getImage(p) {
 // Estado visual no momento da captura.
 function captureView() {
   return {
-    tab: S.tab, thr: S.thr, sort: { ...S.sort }, barKey: S.barKey, curve: S.curve, current: S.current,
+    tab: S.tab, thr: S.thr, sort: { ...S.sort }, curve: S.curve, current: S.current,
     sel: [...S.sel], hidden: [...S.hidden],
     open: [...document.querySelectorAll('#main details[open]')].map(d => d.dataset.lazy),
     scrollY: window.scrollY, barScroll: $('#bar-host .scroll')?.scrollLeft || 0,
@@ -487,9 +491,6 @@ function viewOverview() {
   const body = sorted.map(r => `<tr data-act="open" data-m="${esc(r.m)}"><td class="name">${esc(r.m)}</td>${COLS.map(([k]) =>
     `<td class="${k !== 'threshold' && r[k] === bestOf[k] ? 'best' : ''}">${num(r[k])}</td>`).join('')}<td>${r.params != null ? (r.params / 1e6).toFixed(1).replace('.', ',') + ' M' : '—'}</td></tr>`).join('');
 
-  const bk = S.barKey, bars = [...rows].sort((a, b) => (b[bk] ?? 0) - (a[bk] ?? 0)).map(r =>
-    `<div class="bar"><span>${esc(r.m)}</span><div class="track"><div class="fill" style="width:${Math.max(0, Math.min(1, r[bk] ?? 0)) * 100}%"></div></div><span class="val">${num(r[bk])}</span></div>`).join('');
-
   return `
     <div class="toolbar"><span class="sub">Métricas no conjunto de teste</span><span class="spacer"></span>${thrToggle()}</div>
     <div class="grid stats">
@@ -498,14 +499,81 @@ function viewOverview() {
     </div>
     <h2>Comparação</h2>
     <div class="card tablewrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>
-    <h2>Ranking por métrica</h2>
-    <div class="card">
-      <div class="toolbar"><select data-sel="bar">${COLS.filter(c => c[0] !== 'threshold').map(([k, l]) => `<option value="${k}" ${k === bk ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="bars">${bars}</div>
-    </div>
     <h2>Gráfico do projeto</h2>
     <div class="card" id="bar-host"></div>
-    <p class="note">${THR[S.thr]} · clique em uma métrica da legenda para ligar ou desligar a barra; clique em um modelo para abrir os detalhes.</p>`;
+    <p class="note">${THR[S.thr]} · clique em uma métrica da legenda para ligar ou desligar a barra; clique em um modelo para abrir os detalhes.</p>
+    ${viewTraining()}`;
+}
+
+/* ---------- estatísticas do treinamento (comuns a todos os modelos) ---------- */
+const yesNo = v => v ? 'sim' : 'não';
+const int = v => Number(v).toLocaleString('pt-BR');
+const dec = v => String(v).replace('.', ',');
+const list = v => v.length ? v.join(', ') : 'nenhuma';
+const modelDefault = v => v ? String(v) : 'padrão de cada modelo';
+const GROUPS = [
+  ['Dados', [
+    ['classes_malignant', 'Classes malignas', list], ['classes_benign', 'Classes benignas', list],
+    ['classes_dropped', 'Classes descartadas', list], ['val_frac', 'Fração de validação', v => dec(v * 100) + '%'],
+    ['pos_weight', 'Peso da classe maligna', v => num(v, 2)], ['subset', 'Subconjunto', v => v ? `${int(v)} por split` : 'não (dados completos)'],
+    ['cache_size', 'Imagens em cache', v => `${v} × ${v} px`], ['seed', 'Seed', String],
+  ]],
+  ['Treinamento', [
+    ['epochs', 'Épocas (máximo)', String], ['patience', 'Paciência (early stopping)', String],
+    ['monitor', 'Métrica monitorada', String], ['freeze_epochs', 'Épocas com backbone congelado', String],
+    ['lr', 'Learning rate inicial', dec], ['weight_decay', 'Weight decay', dec],
+    ['optimizer', 'Otimizador', String], ['scheduler', 'Scheduler', String], ['loss', 'Função de perda', String],
+    ['pretrained', 'Pesos ImageNet', yesNo],
+  ]],
+  ['Execução', [
+    ['device', 'Dispositivo', String], ['torch', 'PyTorch', String], ['precision', 'Precisão', String],
+    ['compile', 'torch.compile', yesNo], ['num_workers', 'Workers do DataLoader', String],
+    ['cache_ram', 'Cache na RAM', yesNo], ['batch_size_flag', 'Batch size', modelDefault],
+    ['img_size_flag', 'Tamanho de entrada', modelDefault],
+  ]],
+];
+
+// Valores distintos entre os modelos, com os modelos que usaram cada um.
+function distinct(models, get) {
+  const seen = new Map();
+  for (const m of models) {
+    const v = get(S.metrics[m].run);
+    if (v === undefined) continue;
+    if (!seen.has(v)) seen.set(v, []);
+    seen.get(v).push(m);
+  }
+  return [...seen];
+}
+function cell(values) {
+  if (!values.length) return '<dd>—</dd>';
+  if (values.length === 1) return `<dd>${esc(values[0][0])}</dd>`;
+  return `<dd class="varies">${values.map(([v, ms]) => `${esc(v)} <small>(${esc(ms.join(', '))})</small>`).join('<br>')}</dd>`;
+}
+
+function viewTraining() {
+  const models = S.models.filter(m => S.metrics[m]?.run);
+  const missing = S.models.filter(m => !S.metrics[m]?.run);
+  const title = '<h2>Estatísticas do treinamento</h2>';
+  if (!models.length) return title + '<div class="card"><span class="sub">Estes resultados não têm a configuração do treino salva. Ela é gravada nos modelos treinados com a versão atual do <code>main.py</code>.</span></div>';
+
+  const cards = GROUPS.map(([name, fields]) => `<div class="card"><h3>${name}</h3><dl>${fields.map(([k, label, fmt]) =>
+    `<dt>${label}</dt>${cell(distinct(models, r => r[k] === undefined ? undefined : fmt(r[k])))}`).join('')}</dl></div>`).join('');
+
+  const splits = [['train', 'Treino'], ['val', 'Validação'], ['test', 'Teste']];
+  const variants = distinct(models, r => r.splits && JSON.stringify(r.splits));
+  const tables = variants.map(([json, ms]) => {
+    const s = JSON.parse(json);
+    return `<div class="card tablewrap">${variants.length > 1 ? `<div class="sub">${esc(ms.join(', '))}</div>` : ''}
+      <table><thead><tr><th>Split</th><th>Imagens</th><th>Malignas</th><th>Benignas</th></tr></thead><tbody>${splits.filter(([k]) => s[k]).map(([k, l]) =>
+        `<tr><td>${l}</td><td>${int(s[k].total)}</td><td>${int(s[k].malignant)}</td><td>${int(s[k].benign)}</td></tr>`).join('')}</tbody></table></div>`;
+  }).join('');
+
+  const notes = [];
+  const differs = variants.length > 1 || GROUPS.some(([, f]) => f.some(([k]) => distinct(models, r => JSON.stringify(r[k])).length > 1));
+  if (differs) notes.push('Há valores destacados ou várias tabelas porque os modelos foram treinados com configurações diferentes.');
+  if (missing.length) notes.push(`Sem configuração salva: ${esc(missing.join(', '))}.`);
+  return `${title}<div class="grid info">${cards}</div><div class="grid info" style="margin-top:12px">${tables}</div>`
+    + (notes.length ? `<p class="note">${notes.join(' ')}</p>` : '');
 }
 function mountOverview() {
   const host = $('#bar-host'); if (!host) return;
@@ -644,7 +712,6 @@ $('#tabs').addEventListener('click', e => {
 });
 $('#main').addEventListener('change', e => {
   const s = e.target.dataset.sel; if (!s) return;
-  if (s === 'bar') S.barKey = e.target.value;
   if (s === 'curve') S.curve = e.target.value;
   if (s === 'model') S.current = e.target.value;
   render();

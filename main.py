@@ -7,6 +7,7 @@ Exemplos (dataset em ./ISIC-2019, GPU 1 por padrão; o cache de imagens é criad
     python main.py --gpu 0                                     # usa outra GPU
     python main.py --clear                                     # apaga outputs/ antes de treinar
     python main.py --drop ak df vasc                           # remove essas classes (padrão: unk ak)
+    python main.py --embedd                                    # imagem + idade
 """
 import argparse
 import gc
@@ -56,6 +57,8 @@ def parse_args():
                     metavar="CLASSE",
                     help="classes (colunas do CSV) a remover, ex.: --drop ak df vasc. Substitui o padrão "
                          "(unk ak); UNK é sempre removida. Opções: " + " ".join([*CLASSES, "UNK"]).lower())
+    ap.add_argument("--embedd", action="store_true",
+                    help="concatena a idade/100 (via MLP 1-16-32) às features antes da camada de saída")
     ap.add_argument("--compile", action="store_true")
     ap.add_argument("--seed", type=int, default=Config.seed)
     a = ap.parse_args()
@@ -63,7 +66,8 @@ def parse_args():
                   models=list(AVAILABLE_MODELS) if a.all else a.models, pretrained=not a.no_pretrained,
                   epochs=a.epochs, lr=a.lr, patience=a.patience, freeze_epochs=a.freeze_epochs,
                   num_workers=a.num_workers, cache_ram=a.cache_ram, cache_dir=a.cache_dir, rebuild_cache=a.rebuild_cache, drop=sorted({"UNK", *a.drop}), subset=a.subset,
-                  batch_size=a.batch_size, img_size=a.img_size, compile=a.compile, seed=a.seed, clear=a.clear)
+                  batch_size=a.batch_size, img_size=a.img_size, compile=a.compile, seed=a.seed, clear=a.clear,
+                  embedd=a.embedd)
 
 
 def run_info(cfg, counts, pos_weight):
@@ -89,17 +93,22 @@ def run_info(cfg, counts, pos_weight):
 
 
 def run_model(name, cfg):
-    out = os.path.join(cfg.out_dir, name)
+    label = cfg.run_name(name)
+    out = os.path.join(cfg.out_dir, label)
     os.makedirs(out, exist_ok=True)
     device, size = cfg.device, cfg.size_for(name)
     set_seed(cfg.seed)
 
     loaders, pos_weight, counts = make_loaders(cfg, cfg.batch_for(name))
-    print(f"\n=== {name} | size {size} | batch {cfg.batch_for(name)} | pos_weight {pos_weight:.2f}")
+    print(f"\n=== {label} | size {size} | batch {cfg.batch_for(name)} | pos_weight {pos_weight:.2f}")
     print("splits (n, n_maligno):", counts)
 
-    model = build_model(name, cfg.pretrained).to(device)
-    info = summary(model, input_size=(1, 3, size, size), device=device, verbose=0)
+    model = build_model(name, cfg.pretrained, cfg.embedd).to(device)
+    if cfg.embedd:  # duas entradas: imagem e idade
+        info = summary(model, input_data=[torch.zeros(1, 3, size, size), torch.zeros(1, 1)], device=device,
+                       verbose=0)
+    else:
+        info = summary(model, input_size=(1, 3, size, size), device=device, verbose=0)
     print(info)
     with open(os.path.join(out, "summary.txt"), "w") as f:
         f.write(str(info))
@@ -116,13 +125,15 @@ def run_model(name, cfg):
     pt, yt, _ = predict(fwd, loaders["test"], device, size, desc="test")
     res = {"test_youden": compute_metrics(yt, pt, thr), "test_0.5": compute_metrics(yt, pt, 0.5),
            "params": info.total_params, "run": run_info(cfg, counts, pos_weight)}
+    if cfg.embedd:
+        res["run"].update(embedd=True, **loaders["train"].dataset.age_info)
     with open(os.path.join(out, "metrics.json"), "w") as f:
         json.dump(res, f, indent=2)
 
     fpr, tpr, _ = roc_curve(yt, pt)
-    plot_roc(fpr, tpr, roc_auc(yt, pt), os.path.join(out, "roc.png"), f"ROC - {name}")
+    plot_roc(fpr, tpr, roc_auc(yt, pt), os.path.join(out, "roc.png"), f"ROC - {label}")
     plot_confusion(res["test_youden"]["confusion"], os.path.join(out, "confusion.png"),
-                   f"{name} (limiar {thr:.2f})")
+                   f"{label} (limiar {thr:.2f})")
 
     del model, fwd, loaders
     gc.collect()
@@ -146,22 +157,22 @@ def main():
         if not os.path.isdir(cfg.data_root):
             raise FileNotFoundError(f"dataset não encontrado em {cfg.data_root!r}; nada foi apagado")
         project = os.path.dirname(os.path.abspath(__file__))
-        n = clear_results(cfg.out_dir, AVAILABLE_MODELS,
+        n = clear_results(cfg.out_dir, [*AVAILABLE_MODELS, *(f"{m}_embedd" for m in AVAILABLE_MODELS)],
                           protected=(project, os.getcwd(), cfg.data_root, cfg.cache_dir))
         print(f"--clear: {n} item(ns) removido(s) de {cfg.out_dir}")
     os.makedirs(cfg.out_dir, exist_ok=True)
 
     done = {}
     for name in cfg.models:
-        done[name] = run_model(name, cfg)
+        done[cfg.run_name(name)] = run_model(name, cfg)
         # Resumo e gráfico incluem também as execuções anteriores que estão na pasta.
         table = {n: r["test_youden"] for n, r in merge_summary(cfg.out_dir, done).items()}
         plot_comparison(table, os.path.join(cfg.out_dir, "comparison.png"))
 
     print("\n* = treinado nesta execução")
-    print(f"{'modelo':22s} {'AUC':>6s} {'bAcc':>6s} {'Sens':>6s} {'Spec':>6s} {'F1':>6s}")
+    print(f"{'modelo':30s} {'AUC':>6s} {'bAcc':>6s} {'Sens':>6s} {'Spec':>6s} {'F1':>6s}")
     for n, m in sorted(table.items(), key=lambda kv: -kv[1]["auc"]):
-        print(f"{n + (' *' if n in done else ''):22s} {m['auc']:6.3f} {m['balanced_accuracy']:6.3f} "
+        print(f"{n + (' *' if n in done else ''):30s} {m['auc']:6.3f} {m['balanced_accuracy']:6.3f} "
               f"{m['sensitivity']:6.3f} {m['specificity']:6.3f} {m['f1']:6.3f}")
 
 

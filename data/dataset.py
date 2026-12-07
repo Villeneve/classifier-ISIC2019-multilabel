@@ -34,6 +34,8 @@ _FILES = {
               "ISIC_2019_Training_Metadata.csv"),
     "test": ("test", "ISIC_2019_Test_Input", "ISIC_2019_Test_GroundTruth.csv", None),
 }
+# Metadados com a idade (age_approx), lidos só com --embedd.
+_AGE_FILES = {"train": "ISIC_2019_Training_Metadata.csv", "test": "ISIC_2019_Test_Metadata.csv"}
 
 
 # ----------------------------------------------------------------------------- CSVs
@@ -59,6 +61,18 @@ def _read_groups(meta_path, ids):
                 if row.get("lesion_id"):
                     lesion[row["image"]] = row["lesion_id"]
     return [lesion.get(i, i) for i in ids]
+
+
+def _read_ages(meta_path, ids):
+    """Idade (anos) de cada imagem; NaN quando o campo está vazio."""
+    if not os.path.exists(meta_path):
+        raise FileNotFoundError(f"--embedd precisa dos metadados com a idade: {meta_path}")
+    age = {}
+    with open(meta_path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("age_approx"):
+                age[row["image"]] = float(row["age_approx"])
+    return np.array([age.get(i, np.nan) for i in ids], dtype=np.float32)
 
 
 def check_drop(drop):
@@ -136,8 +150,11 @@ def load_split(cfg, split):
 
     images = np.load(cache, mmap_mode=None if cfg.cache_ram else "r")
     labels, keep = _binary_labels(cls, cfg.drop)
-    return {"images": images, "labels": labels, "keep": np.flatnonzero(keep).tolist(),
+    data = {"images": images, "labels": labels, "keep": np.flatnonzero(keep).tolist(),
             "ids": ids, "groups": groups}
+    if cfg.embedd:
+        data["ages"] = _read_ages(os.path.join(root, _AGE_FILES[split]), ids)
+    return data
 
 
 # ----------------------------------------------------------------------------- splits
@@ -163,17 +180,23 @@ def _group_split(idx, labels, groups, val_frac, seed):
 
 
 class ArrayDataset(Dataset):
-    """Retorna (uint8 [3,S,S], rótulo float). Sem augmentation: ela roda na GPU."""
+    """Retorna (uint8 [3,S,S], rótulo float) e, com `ages`, também a idade/100 [1].
 
-    def __init__(self, images, labels, indices):
-        self.images, self.labels, self.indices = images, labels, indices
+    Sem augmentation: ela roda na GPU.
+    """
+
+    def __init__(self, images, labels, indices, ages=None):
+        self.images, self.labels, self.indices, self.ages = images, labels, indices, ages
 
     def __len__(self):
         return len(self.indices)
 
     def __getitem__(self, i):
         j = self.indices[i]
-        return torch.from_numpy(np.array(self.images[j])), torch.tensor(float(self.labels[j]))
+        item = (torch.from_numpy(np.array(self.images[j])), torch.tensor(float(self.labels[j])))
+        if self.ages is None:
+            return item
+        return (*item, torch.tensor([self.ages[j] / 100.0], dtype=torch.float32))
 
 
 def make_loaders(cfg, batch_size):
@@ -188,15 +211,27 @@ def make_loaders(cfg, batch_size):
                    "test": [te["ids"][i] for i in te_idx]}, f)
 
     parts = {"train": (tr, tr_idx), "val": (tr, va_idx), "test": (te, te_idx)}
+    age_info = None
+    if cfg.embedd:
+        # Idade ausente recebe a mediana do TREINO (sem usar validação/teste).
+        known = tr["ages"][tr_idx][~np.isnan(tr["ages"][tr_idx])]
+        fill = float(np.median(known)) if len(known) else 50.0
+        age_info = {"age_fill": fill,
+                    "age_missing": {k: int(np.isnan(d["ages"][i]).sum()) for k, (d, i) in parts.items()}}
+        for d in (tr, te):
+            d["ages"] = np.where(np.isnan(d["ages"]), fill, d["ages"])
+        print(f"idade ausente (preenchida com a mediana do treino, {fill:g} anos):", age_info["age_missing"])
     loaders, counts = {}, {}
     for name, (d, idx) in parts.items():
         train = name == "train"
         loaders[name] = DataLoader(
-            ArrayDataset(d["images"], d["labels"], idx), batch_size=batch_size, shuffle=train,
+            ArrayDataset(d["images"], d["labels"], idx, d.get("ages")), batch_size=batch_size, shuffle=train,
             drop_last=train and len(idx) > batch_size, num_workers=cfg.num_workers,
             pin_memory=torch.cuda.is_available(), persistent_workers=cfg.num_workers > 0)
         counts[name] = (len(idx), int(d["labels"][idx].sum()))
 
+    if age_info:
+        loaders["train"].dataset.age_info = age_info  # registrado no metrics.json
     n, n_pos = counts["train"]
     pos_weight = (n - n_pos) / max(n_pos, 1)
     return loaders, pos_weight, counts

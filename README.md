@@ -57,7 +57,7 @@ python main.py --models resnet18 swin_t
 python main.py --clear --all
 ```
 
-Opções úteis: `--gpu`, `--data-root`, `--models` ou `--all` (um ou outro), `--clear`, `--out-dir`, `--epochs`, `--lr`, `--patience`, `--freeze-epochs`, `--batch-size`,
+Opções úteis: `--gpu`, `--data-root`, `--models` ou `--all` (um ou outro), `--embedd`, `--clear`, `--out-dir`, `--epochs`, `--lr`, `--patience`, `--freeze-epochs`, `--batch-size`,
 `--img-size`, `--num-workers`, `--drop`, `--cache-dir`, `--rebuild-cache`, `--cache-ram` (cache inteiro na RAM, ~15 GB), `--compile`, `--no-pretrained`, `--seed`.
 
 ### Descartar classes (`--drop`)
@@ -77,6 +77,31 @@ python main.py --drop                   # remove só unk
   mas o programa para antes de treinar (e antes de `--clear` apagar algo), porque não restaria nenhuma maligna.
 - AK, quando mantida, é sempre benigna.
 - Execuções com `--drop` diferentes usam conjuntos diferentes e não são comparáveis. O cache não precisa ser refeito.
+
+### Idade como entrada extra (`--embedd`)
+Com `--embedd`, o modelo recebe a imagem e a idade do paciente (`age_approx` dos `Metadata.csv` de treino **e de
+teste**), dividida por 100:
+
+```
+imagem  -> extrator de features ----------------------------------> [D] --\
+idade/100 -> Linear(1,16) -> GELU -> Linear(16,32) -> GELU ------> [32] ---> concat [D+32]
+                                          -> BatchNorm1d(D+32) -> Linear(D+32, 1)
+```
+
+```bash
+python main.py --models resnet50 --embedd
+```
+
+- "Extrator" é o modelo sem a última camada linear. Em VGG, MobileNet etc., as camadas densas anteriores continuam
+  nele.
+- **GELU** é suave e não "morre" com uma entrada única e sempre positiva, como pode ocorrer com ReLU.
+- **BatchNorm depois da concatenação:** a escala das features varia entre arquiteturas e difere da escala do ramo da
+  idade; a normalização coloca tudo na mesma escala e evita pesos muito grandes na saída.
+- **Idade ausente** recebe a mediana das idades do **treino** (a quantidade por split é impressa e salva).
+- `--freeze-epochs` congela só o extrator; o ramo da idade, o BatchNorm e a saída treinam desde o início.
+- Os resultados vão para `outputs/<modelo>_embedd/`, então **não substituem** os do modelo só com imagem e aparecem
+  lado a lado no visualizador.
+- Sem `--embedd`, o treinamento é o mesmo de antes.
 
 ### Execuções acumuladas
 Os resultados em `outputs/` são **mantidos entre execuções** (exceto com `--clear`). Cada execução escreve apenas
@@ -257,5 +282,6 @@ acontecer só onde compensa. Note que as losses e probabilidades são calculadas
 ```
 split.json  summary.json  comparison.png
 <modelo>/best.pt  history.json  history.png  metrics.json  roc.png  confusion.png  summary.txt
+<modelo>_embedd/   os mesmos arquivos, para execuções com --embedd
 ```
 O `metrics.json` traz as métricas de teste, o número de parâmetros e a configuração do treino (`run`).

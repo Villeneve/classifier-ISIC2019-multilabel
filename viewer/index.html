@@ -523,7 +523,8 @@ const GROUPS = [
     ['monitor', 'Métrica monitorada', String], ['freeze_epochs', 'Épocas com backbone congelado', String],
     ['lr', 'Learning rate inicial', dec], ['weight_decay', 'Weight decay', dec],
     ['optimizer', 'Otimizador', String], ['scheduler', 'Scheduler', String], ['loss', 'Função de perda', String],
-    ['pretrained', 'Pesos ImageNet', yesNo],
+    ['pretrained', 'Pesos ImageNet', yesNo], ['embedd', 'Idade na cabeça (--embedd)', yesNo],
+    ['age_fill', 'Idade usada quando ausente', v => `${dec(v)} anos`],
   ]],
   ['Execução', [
     ['device', 'Dispositivo', String], ['torch', 'PyTorch', String], ['precision', 'Precisão', String],
@@ -537,7 +538,7 @@ const GROUPS = [
 function distinct(models, get) {
   const seen = new Map();
   for (const m of models) {
-    const v = get(S.metrics[m].run);
+    const v = get({ ...RUN_DEFAULTS, ...S.metrics[m].run });
     if (v === undefined) continue;
     if (!seen.has(v)) seen.set(v, []);
     seen.get(v).push(m);
@@ -549,6 +550,9 @@ function cell(values) {
   if (values.length === 1) return `<dd>${esc(values[0][0])}</dd>`;
   return `<dd class="varies">${values.map(([v, ms]) => `${esc(v)} <small>(${esc(ms.join(', '))})</small>`).join('<br>')}</dd>`;
 }
+
+// Chaves gravadas só quando a opção é usada: a ausência significa o valor padrão.
+const RUN_DEFAULTS = { embedd: false };
 
 function viewTraining() {
   const models = S.models.filter(m => S.metrics[m]?.run);

@@ -79,6 +79,7 @@ class Config:
     seed: int = 42
     val_frac: float = 0.15              # fração do treino separada para validação
     clear: bool = False                 # apaga o conteúdo de out_dir antes de treinar
+    embedd: bool = False                # concatena a idade (/100) às features antes da camada de saída
 
     @property
     def device(self):
@@ -90,6 +91,10 @@ class Config:
 
     def size_for(self, name):
         return self.img_size or INPUT_SIZE.get(name, DEFAULT_SIZE)
+
+    def run_name(self, name):
+        """Nome da pasta de resultados: com --embedd não substitui o resultado do modelo só de imagem."""
+        return f"{name}_embedd" if self.embedd else name
 
     def batch_for(self, name):
         return self.batch_size or BATCH_SIZE.get(name, DEFAULT_BATCH)

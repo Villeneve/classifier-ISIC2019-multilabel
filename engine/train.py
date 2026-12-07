@@ -24,10 +24,11 @@ def predict(fwd, loader, device, size, criterion=None, desc="eval"):
     """Retorna (probabilidades, rótulos, loss média) como numpy."""
     fwd.eval()
     probs, labels, total, n = [], [], 0.0, 0
-    for x, y in tqdm(loader, desc=desc, leave=False):
+    for x, y, *extra in tqdm(loader, desc=desc, leave=False):   # extra: [idade] com --embedd
         x, y = _prep(x, y, device, size, train=False)
+        extra = [e.to(device, non_blocking=True) for e in extra]
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-            logits = fwd(x).squeeze(1)
+            logits = fwd(x, *extra).squeeze(1)
         logits = logits.float()
         if criterion is not None:
             total += criterion(logits, y).item() * len(y)
@@ -52,10 +53,11 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, out_dir):
         model.train()
         run, n = 0.0, 0
         bar = tqdm(loaders["train"], desc=f"ep {ep + 1}/{cfg.epochs}", leave=False)
-        for x, y in bar:
+        for x, y, *extra in bar:
             x, y = _prep(x, y, device, size, train=True)
+            extra = [e.to(device, non_blocking=True) for e in extra]
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                logits = fwd(x).squeeze(1)
+                logits = fwd(x, *extra).squeeze(1)
             loss = criterion(logits.float(), y)
             opt.zero_grad(set_to_none=True)
             loss.backward()

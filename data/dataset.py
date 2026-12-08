@@ -220,7 +220,11 @@ def make_loaders(cfg, batch_size):
                     "age_missing": {k: int(np.isnan(d["ages"][i]).sum()) for k, (d, i) in parts.items()}}
         for d in (tr, te):
             d["ages"] = np.where(np.isnan(d["ages"]), fill, d["ages"])
-        print(f"idade ausente (preenchida com a mediana do treino, {fill:g} anos):", age_info["age_missing"])
+        print("idade lida do Metadata (age_approx):")
+        for k, (_, i) in parts.items():
+            miss = age_info["age_missing"][k]
+            print(f"  {k:5s}: {len(i) - miss} de {len(i)} imagens com idade; {miss} sem idade")
+        print(f"  só as sem idade recebem a mediana do treino ({fill:g} anos)")
     loaders, counts = {}, {}
     for name, (d, idx) in parts.items():
         train = name == "train"

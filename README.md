@@ -28,7 +28,7 @@ ln -s /caminho/real/da/pasta/ISIC-2019 ISIC-2019
 - **Cache (1ª execução):** os JPEGs têm tamanhos variados. Cada um é decodificado uma vez (nvjpeg na GPU, por
   causa da CPU fraca), redimensionado (lado menor = 450, antialias) com recorte central quadrado e salvo em
   `cache/{train,test}_450.npy` (uint8 `[N,3,450,450]`, ~15 GB + ~5 GB, lido com mmap). As próximas execuções
-  só leem o cache. `--rebuild-cache` refaz.
+  só leem o cache. `--rebuild-cache` refaz o cache uma única vez por execução (não a cada modelo).
 - **Rótulo binário:** maligno = MEL, BCC, SCC; benigno = NV, BKL, DF, VASC (e AK, se não for descartada).
 - **Classes descartadas:** por padrão, **UNK e AK** (ver [`--drop`](#descartar-classes---drop)).
 - **Validação:** 15% do `train/`, separada **por lesão** (`lesion_id` do Metadata) para não vazar imagens da mesma
@@ -98,7 +98,7 @@ python main.py --models resnet50 --embedd
 - **BatchNorm depois da concatenação:** a escala das features varia entre arquiteturas e difere da escala do ramo da
   idade; a normalização coloca tudo na mesma escala e evita pesos muito grandes na saída.
 - **Idade ausente** recebe a mediana das idades do **treino** (a quantidade por split é impressa e salva).
-- `--freeze-epochs` congela só o extrator; o ramo da idade, o BatchNorm e a saída treinam desde o início.
+- `--freeze-epochs` congela só o extrator; o ramo da idade, o BatchNorm da cabeça e a saída treinam desde o início.
 - Os resultados vão para `outputs/<modelo>_embedd/`, então **não substituem** os do modelo só com imagem e aparecem
   lado a lado no visualizador.
 - Sem `--embedd`, o treinamento é o mesmo de antes.
@@ -262,6 +262,8 @@ Ordem de aplicação:
   (detalhes em [Data augmentation](#data-augmentation)).
 - **Velocidade/memória**: bf16, `channels_last`, `cudnn.benchmark`, `torch.compile` opcional.
 - **Treino**: AdamW + CosineAnnealing, early stopping pelo AUC de validação, melhor checkpoint restaurado.
+- **`--freeze-epochs`**: nessas épocas só a cabeça treina e os BatchNorm do extrator ficam em modo `eval` (as
+  estatísticas dos pesos pré-treinados não mudam). O early stopping não leva o congelamento em conta.
 - **Limiar**: escolhido na validação (índice de Youden) e aplicado no teste; métricas em 0,5 também são salvas.
 
 ### Por que `torch.autocast(..., enabled=device.type == "cuda")`?
@@ -275,8 +277,10 @@ sem `if/else` espalhados:
   mais lento ou instável que fp32 puro, além de mudar a numérica entre os dois ambientes.
 
 Como o `device` vem do `Config` (`cuda` se disponível, senão `cpu`), `enabled` faz a precisão mista
-acontecer só onde compensa. Note que as losses e probabilidades são calculadas em float32
-(`logits.float()`) para estabilidade, e bf16 não precisa de `GradScaler`.
+acontecer só onde compensa. Note que as losses e probabilidades são calculadas em float32 para estabilidade, e
+bf16 não precisa de `GradScaler`. A **camada de saída** (`Fp32Linear`) roda em float32 mesmo dentro do autocast:
+em bf16 os logits teriam só ~3 dígitos de precisão e gerariam muitos empates nas probabilidades (AUC, ROC e
+limiar de Youden).
 
 ## Saídas (`outputs/`)
 ```

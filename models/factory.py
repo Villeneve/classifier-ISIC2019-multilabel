@@ -4,6 +4,18 @@ import torch.nn as nn
 import torchvision.models as tvm
 
 
+class Fp32Linear(nn.Linear):
+    """Linear que roda sempre em float32, mesmo dentro de um autocast.
+
+    Usada na camada de saída: em bf16 o logit só teria ~3 dígitos de precisão, o que cria muitos empates nas
+    probabilidades (AUC, ROC, limiar de Youden). As chaves do state_dict são as de um nn.Linear comum.
+    """
+
+    def forward(self, x):
+        with torch.autocast(device_type=x.device.type, enabled=False):
+            return super().forward(x.float())
+
+
 def _last_linear(model):
     """Retorna (módulo_pai, nome_do_atributo, Linear) do último nn.Linear (a cabeça)."""
     # named_modules percorre na ordem de registro, então o último Linear da lista é a cabeça.
@@ -36,7 +48,7 @@ class AgeFusionModel(nn.Module):
         self.backbone = backbone  # modelo torchvision sem a última camada: devolve as features [B,D]
         self.age_mlp = nn.Sequential(nn.Linear(1, 16), nn.GELU(), nn.Linear(16, age_dim), nn.GELU())
         self.norm = nn.BatchNorm1d(in_features + age_dim)
-        self.head = nn.Linear(in_features + age_dim, 1)
+        self.head = Fp32Linear(in_features + age_dim, 1)
 
     def forward(self, x, age):
         features = torch.cat([self.backbone(x), self.age_mlp(age)], dim=1)
@@ -51,16 +63,30 @@ def build_model(name, pretrained=True, embedd=False):
     if embedd:
         setattr(parent, attr, nn.Identity())
         return AgeFusionModel(model, lin.in_features)
-    setattr(parent, attr, nn.Linear(lin.in_features, 1))
+    setattr(parent, attr, Fp32Linear(lin.in_features, 1))
     return model
+
+
+def _head_modules(model):
+    """Módulos da cabeça: o último Linear (com idade, também age_mlp e norm)."""
+    if isinstance(model, AgeFusionModel):
+        return (model.age_mlp, model.norm, model.head)
+    return (_last_linear(model)[2],)
+
+
+def freeze_backbone_norm(model):
+    """Coloca os BatchNorm do extrator em eval(), para o congelamento valer também para as estatísticas.
+
+    Chamar depois de model.train(). Os BatchNorm da cabeça (o `norm` do --embedd) continuam treinando.
+    """
+    head = {id(m) for h in _head_modules(model) for m in h.modules()}
+    for m in model.modules():
+        if isinstance(m, nn.modules.batchnorm._BatchNorm) and id(m) not in head:
+            m.eval()
 
 
 def set_backbone_trainable(model, trainable):
     """Congela/descongela tudo exceto a cabeça (último Linear; com idade, também age_mlp e norm)."""
-    if isinstance(model, AgeFusionModel):
-        heads = (model.age_mlp, model.norm, model.head)
-    else:
-        heads = (_last_linear(model)[2],)
-    head_ids = {id(p) for h in heads for p in h.parameters()}
+    head_ids = {id(p) for h in _head_modules(model) for p in h.parameters()}
     for p in model.parameters():
         p.requires_grad = trainable or id(p) in head_ids

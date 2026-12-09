@@ -9,7 +9,7 @@ from tqdm import tqdm
 
 from data.augment import augment_train, preprocess_eval
 from engine.metrics import roc_auc, compute_metrics
-from models.factory import set_backbone_trainable
+from models.factory import freeze_backbone_norm, set_backbone_trainable
 
 
 def _prep(x, y, device, size, train):
@@ -49,8 +49,11 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, out_dir):
     best_auc, bad, ckpt = -1.0, 0, os.path.join(out_dir, "best.pt")
 
     for ep in range(cfg.epochs):
-        set_backbone_trainable(model, ep >= cfg.freeze_epochs)
+        frozen = ep < cfg.freeze_epochs
+        set_backbone_trainable(model, not frozen)
         model.train()
+        if frozen:
+            freeze_backbone_norm(model)  # sem isto, as estatísticas do BatchNorm mudariam mesmo congelado
         run, n = 0.0, 0
         bar = tqdm(loaders["train"], desc=f"ep {ep + 1}/{cfg.epochs}", leave=False)
         for x, y, *extra in bar:

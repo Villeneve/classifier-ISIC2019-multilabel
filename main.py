@@ -100,6 +100,7 @@ def run_model(name, cfg):
     set_seed(cfg.seed)
 
     loaders, pos_weight, counts = make_loaders(cfg, cfg.batch_for(name))
+    cfg.rebuild_cache = False  # o cache é refeito só uma vez por execução, não a cada modelo
     print(f"\n=== {label} | size {size} | batch {cfg.batch_for(name)} | pos_weight {pos_weight:.2f}")
     print("splits (n, n_maligno):", counts)
 

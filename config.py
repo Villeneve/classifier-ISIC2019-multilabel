@@ -49,8 +49,8 @@ DEFAULT_SIZE = 224
 # Métricas aceitas por --monitor (escolhem a melhor época: checkpoint e early stopping), todas na validação.
 # nome -> (rótulo, chave do histórico, chave em multilabel_metrics)
 MONITORS = {
-    "auc": ("AUC macro", "val_auc", "auc"),
-    "bacc_mc": ("bAcc multiclasse", "val_bacc_mc", "multiclass_bacc"),
+    "auc": ("Macro AUC", "val_auc", "auc"),
+    "bacc_mc": ("Multiclass bAcc", "val_bacc_mc", "multiclass_bacc"),
     "map": ("mAP", "val_map", "map"),
 }
 DEFAULT_MONITOR = "bacc_mc"

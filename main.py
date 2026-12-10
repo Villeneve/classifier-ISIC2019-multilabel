@@ -86,8 +86,8 @@ def run_info(cfg, counts, pos_weight):
         "epochs": cfg.epochs, "patience": cfg.patience, "freeze_epochs": cfg.freeze_epochs,
         "lr": cfg.lr, "weight_decay": cfg.weight_decay, "pretrained": cfg.pretrained,
         "batch_size_flag": cfg.batch_size, "img_size_flag": cfg.img_size,  # 0 = padrão de cada modelo
-        "optimizer": "AdamW", "scheduler": "CosineAnnealingLR", "loss": "BCEWithLogitsLoss (pos_weight por classe)",
-        "monitor": MONITORS[cfg.monitor][0] + " de validação" + ("" if cfg.monitor == "auc" else " (desempate: AUC macro)"),
+        "optimizer": "AdamW", "scheduler": "CosineAnnealingLR", "loss": "BCEWithLogitsLoss (per-class pos_weight)",
+        "monitor": MONITORS[cfg.monitor][0] + " (validation)" + ("" if cfg.monitor == "auc" else "; tie-break: macro AUC"),
         "monitor_key": cfg.monitor,
         "precision": "bf16" if cuda else "fp32", "compile": cfg.compile,
         "num_workers": cfg.num_workers, "cache_ram": cfg.cache_ram,
@@ -141,14 +141,14 @@ def run_model(name, cfg):
     for c, cname in enumerate(classes):
         fpr, tpr, _ = roc_curve(yt[:, c], pt[:, c])
         curves[cname] = (fpr, tpr, roc_auc(yt[:, c], pt[:, c]))
-    plot_roc(curves, os.path.join(out, "roc.png"), f"ROC por classe - {label}")
+    plot_roc(curves, os.path.join(out, "roc.png"), f"Per-class ROC - {label}")
     plot_confusion({c: m["confusion"] for c, m in res["test_youden"]["per_class"].items()},
-                   os.path.join(out, "confusion.png"), f"{label} (limiar de Youden por classe)")
+                   os.path.join(out, "confusion.png"), f"{label} (per-class Youden threshold)")
 
     ty = res["test_youden"]
     plot_full_confusion(ty["confusion_thr"], ty["confusion_argmax"], classes,
                         [m["support"] for m in ty["per_class"].values()],
-                        os.path.join(out, "confusion_full.png"), f"{label} - matriz de confusão completa (teste)")
+                        os.path.join(out, "confusion_full.png"), f"{label} - full confusion matrix (test)")
 
     del model, fwd, loaders
     gc.collect()

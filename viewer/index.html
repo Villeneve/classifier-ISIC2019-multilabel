@@ -516,6 +516,8 @@ const list = v => v.length ? v.join(', ') : 'none';
 const OLD_TEXT = {
   'AUC macro de validação': 'Macro AUC (validation)',
   'BCEWithLogitsLoss (pos_weight por classe)': 'BCEWithLogitsLoss (per-class pos_weight)',
+  'bAcc multiclasse de validação (desempate: AUC macro)': 'Multiclass bAcc (validation); tie-break: macro AUC',
+  'mAP de validação (desempate: AUC macro)': 'mAP (validation); tie-break: macro AUC',
 };
 const monitorText = v => OLD_TEXT[v] ?? String(v);
 const lossText = v => OLD_TEXT[v] ?? String(v);

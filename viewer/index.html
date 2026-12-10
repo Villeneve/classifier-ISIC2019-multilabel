@@ -517,7 +517,7 @@ const GROUPS = [
   ['Dados', [
     ['classes', 'Classes (rótulos de saída)', list],
     ['classes_dropped', 'Classes descartadas', list], ['val_frac', 'Fração de validação', v => dec(v * 100) + '%'],
-    ['pos_weight', 'Peso positivo por classe', v => Object.entries(v).map(([c, w]) => `${c} ${num(w, 1)}`).join(', ')], ['subset', 'Subconjunto', v => v ? `${int(v)} por split` : 'não (dados completos)'],
+    ['pos_weight', 'Peso positivo por classe', v => Object.entries(v).map(([c, w]) => `${c} ${num(w, 1)}`).join('; ')], ['subset', 'Subconjunto', v => v ? `${int(v)} por split` : 'não (dados completos)'],
     ['cache_size', 'Imagens em cache', v => `${v} × ${v} px`], ['seed', 'Seed', String],
   ]],
   ['Treinamento', [

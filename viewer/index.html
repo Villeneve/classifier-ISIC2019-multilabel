@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en-US">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ISIC-2019 multilabel · Resultados</title>
+<title>ISIC-2019 multilabel · Results</title>
 <style>
 :root {
   --bg: #fafaf9; --surface: #ffffff; --text: #1c1917; --muted: #78716c; --line: #e7e5e4;
@@ -135,13 +135,13 @@ dialog img { max-width: 94vw; max-height: 90vh; border-radius: 10px; background:
 <div class="wrap">
   <header>
     <div>
-      <h1>ISIC-2019 multilabel · Resultados</h1>
-      <div class="sub" id="status">Nenhuma pasta carregada</div>
+      <h1>ISIC-2019 multilabel · Results</h1>
+      <div class="sub" id="status">No folder loaded</div>
     </div>
     <div class="actions-bar">
       <input type="file" id="picker" webkitdirectory multiple hidden>
-      <button id="snap" disabled title="Salva a página atual, com os dados, em um único arquivo .html">Salvar snapshot</button>
-      <button class="primary" id="open">Abrir pasta outputs</button>
+      <button id="snap" disabled title="Saves the current page, with its data, as a single .html file">Save snapshot</button>
+      <button class="primary" id="open">Open outputs folder</button>
     </div>
   </header>
   <nav id="tabs" role="tablist"></nav>
@@ -160,24 +160,24 @@ PAGE.querySelector('#snapshot')?.remove();
 /* ---------- utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const num = (v, d = 3) => (v == null || Number.isNaN(v)) ? '—' : Number(v).toFixed(d).replace('.', ',');
+const num = (v, d = 3) => (v == null || Number.isNaN(v)) ? '—' : Number(v).toFixed(d);
 const PALETTE = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#64748b', '#dc2626', '#0d9488', '#4f46e5', '#65a30d'];
 
 const COLS = [
-  ['auc', 'AUC macro'], ['map', 'mAP'], ['exact_match', 'Exact match'], ['balanced_accuracy', 'bAcc 1×resto'], ['multiclass_bacc', 'bAcc multiclasse'], ['sensitivity', 'Sensib.'],
-  ['specificity', 'Especif.'], ['precision', 'Precisão'], ['f1', 'F1'], ['threshold', 'Limiar'],
+  ['auc', 'Macro AUC'], ['map', 'mAP'], ['exact_match', 'Exact match'], ['balanced_accuracy', 'bAcc one-vs-rest'], ['multiclass_bacc', 'Multiclass bAcc'], ['sensitivity', 'Sens.'],
+  ['specificity', 'Spec.'], ['precision', 'Precision'], ['f1', 'F1'], ['threshold', 'Threshold'],
 ];
-const THR = { test_youden: 'Limiar de Youden', 'test_0.5': 'Limiar 0,5' };
+const THR = { test_youden: 'Youden threshold', 'test_0.5': 'Threshold 0.5' };
 const CURVES = {
-  val_auc: ['AUC (validação)', v => v.toFixed(3)],
-  val_bacc: ['bAcc 1×resto (validação)', v => v.toFixed(3)],
-  val_bacc_mc: ['bAcc multiclasse (validação)', v => v.toFixed(3)],
-  val_map: ['mAP (validação)', v => v.toFixed(3)],
-  val_loss: ['Loss (validação)', v => v.toFixed(3)],
-  train_loss: ['Loss (treino)', v => v.toFixed(3)],
+  val_auc: ['AUC (validation)', v => v.toFixed(3)],
+  val_bacc: ['bAcc one-vs-rest (validation)', v => v.toFixed(3)],
+  val_bacc_mc: ['Multiclass bAcc (validation)', v => v.toFixed(3)],
+  val_map: ['mAP (validation)', v => v.toFixed(3)],
+  val_loss: ['Loss (validation)', v => v.toFixed(3)],
+  train_loss: ['Loss (train)', v => v.toFixed(3)],
   lr: ['Learning rate', v => v.toExponential(1)],
 };
-const TABS = [['overview', 'Visão geral'], ['curves', 'Curvas'], ['models', 'Modelos'], ['files', 'Arquivos']];
+const TABS = [['overview', 'Overview'], ['curves', 'Curves'], ['models', 'Models'], ['files', 'Files']];
 
 const S = {
   src: null, urls: {}, models: [], metrics: {}, hist: {}, color: {},
@@ -196,7 +196,7 @@ function fromFileList(list) {
     if (parts[0] === 'outputs') parts = parts.slice(1);   // se o usuário escolheu a raiz do projeto
     files.set(parts.join('/'), f);
   }
-  const root = list[0] ? list[0].webkitRelativePath.split('/')[0] : 'pasta';
+  const root = list[0] ? list[0].webkitRelativePath.split('/')[0] : 'folder';
   return { kind: 'files', files, label: root };
 }
 
@@ -252,8 +252,8 @@ async function load(src) {
   S.current = S.models[0] || null;
   $('#snap').disabled = !S.models.length;
   $('#status').textContent = S.models.length
-    ? `${src.label} · ${S.models.length} modelo${S.models.length > 1 ? 's' : ''}`
-    : `${src.label} · nenhum resultado encontrado`;
+    ? `${src.label} · ${S.models.length} model${S.models.length > 1 ? 's' : ''}`
+    : `${src.label} · no results found`;
   render();
 }
 
@@ -262,7 +262,7 @@ function lineChart(series, { height = 300, yFmt = v => v.toFixed(2), legend = tr
   const wrap = document.createElement('div');
   wrap.className = 'chart';
   const vals = series.flatMap(s => s.values.filter(Number.isFinite));
-  if (!vals.length) { wrap.innerHTML = '<div class="empty">Sem dados</div>'; return wrap; }
+  if (!vals.length) { wrap.innerHTML = '<div class="empty">No data</div>'; return wrap; }
   const W = 720, H = height, m = { l: 48, r: 12, t: 10, b: 26 };
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (lo === hi) { lo -= .5; hi += .5; }
@@ -292,7 +292,7 @@ function lineChart(series, { height = 300, yFmt = v => v.toFixed(2), legend = tr
     const px = (ev.clientX - r.left) / r.width * W;
     const i = Math.max(0, Math.min(n - 1, Math.round((px - m.l) / (W - m.l - m.r) * (n - 1))));
     guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i)); guide.style.display = '';
-    tip.innerHTML = `<b>Época ${i + 1}</b>` + series.map(s => Number.isFinite(s.values[i])
+    tip.innerHTML = `<b>Epoch ${i + 1}</b>` + series.map(s => Number.isFinite(s.values[i])
       ? `<div><i style="background:${s.color}"></i>${esc(s.name)}<span>${yFmt(s.values[i])}</span></div>` : '').join('');
     tip.style.display = 'block';
     const left = x(i) / W * r.width;
@@ -309,7 +309,7 @@ const BAR_KEYS = ['auc', 'balanced_accuracy', 'multiclass_bacc', 'sensitivity', 
 function barChart(rows, width, height = 340) {
   const wrap = document.createElement('div');
   wrap.className = 'chart';
-  if (!rows.length) { wrap.innerHTML = '<div class="empty">Sem dados</div>'; return wrap; }
+  if (!rows.length) { wrap.innerHTML = '<div class="empty">No data</div>'; return wrap; }
   const all = BAR_KEYS.map((k, i) => ({ k, name: COLS.find(c => c[0] === k)[1], color: `var(--s${i + 1})` }));
   const series = all.filter(s => !S.hidden.has(s.k));   // métricas ligadas na legenda
   const m = { l: 36, r: 4, t: 8, b: 28 };
@@ -344,7 +344,7 @@ function barChart(rows, width, height = 340) {
   rows.forEach((r, i) => g += `<rect class="hit" data-act="open" data-m="${esc(r.m)}" data-i="${i}" x="${m.l + i * group}" y="${m.t}" width="${group}" height="${height - m.t}" style="cursor:pointer"/>`);
 
   wrap.innerHTML = `<div class="legend">${all.map(s => `<button data-act="metric" data-k="${s.k}" aria-pressed="${!S.hidden.has(s.k)}"><i style="background:${s.color}"></i>${s.name}</button>`).join('')}</div>`
-    + `<div class="scroll"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Métricas de teste por modelo">${g}</svg></div><div class="tip"></div>`;
+    + `<div class="scroll"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Test metrics per model">${g}</svg></div><div class="tip"></div>`;
 
   const tip = $('.tip', wrap), scroll = $('.scroll', wrap);
   const hide = () => tip.style.display = 'none';
@@ -366,7 +366,7 @@ function barChart(rows, width, height = 340) {
 
 /* ---------- JSON ---------- */
 function trunc(v) {
-  if (Array.isArray(v)) return v.length > 40 ? [...v.slice(0, 20).map(trunc), `… +${v.length - 20} itens`] : v.map(trunc);
+  if (Array.isArray(v)) return v.length > 40 ? [...v.slice(0, 20).map(trunc), `… +${v.length - 20} items`] : v.map(trunc);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trunc(x)]));
   return v;
 }
@@ -377,8 +377,8 @@ function highlight(obj) {
       : n ? `<span class="jn">${n}</span>` : `<span class="jb">${b}</span>`);
 }
 async function combined() {
-  const out = { origem: S.src.label, modelos: {} };
-  for (const m of S.models) out.modelos[m] = { ...(S.metrics[m] || {}), historico: S.hist[m] || null };
+  const out = { source: S.src.label, models: {} };
+  for (const m of S.models) out.models[m] = { ...(S.metrics[m] || {}), history: S.hist[m] || null };
   const sp = await getJSON('split.json');
   if (sp) out.split = Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, Array.isArray(v) ? v.length : v]));
   return out;
@@ -449,22 +449,22 @@ function download(text, name, type) {
 
 async function saveSnapshot() {
   const btn = $('#snap'), label = btn.textContent;
-  btn.disabled = true; btn.textContent = 'Salvando…';
+  btn.disabled = true; btn.textContent = 'Saving…';
   try {
     const d = new Date(), p = n => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
     download(await buildSnapshot(), `isic2019_snapshot_${stamp}.html`, 'text/html');
   } catch (e) {
-    alert('Não foi possível salvar o snapshot: ' + e.message);
+    alert('Could not save the snapshot: ' + e.message);
   } finally {
     btn.disabled = false; btn.textContent = label;
   }
 }
 
 async function openSnapshot(data) {
-  const when = new Date(data.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  const when = new Date(data.date).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' });
   await load({ kind: 'snapshot', files: new Map(Object.entries(data.files)), models: data.models, label: data.label, date: data.date });
-  $('#status').textContent += ` · snapshot de ${when}`;
+  $('#status').textContent += ` · snapshot from ${when}`;
   restoreView(data.view);
 }
 
@@ -488,51 +488,58 @@ function viewOverview() {
   });
   const bestOf = Object.fromEntries(COLS.filter(c => c[0] !== 'threshold').map(([k]) => [k, Math.max(...rows.map(r => r[k] ?? -1))]));
   const arrow = k => S.sort.key === k ? `<span class="arr"> ${S.sort.dir < 0 ? '↓' : '↑'}</span>` : '';
-  const head = `<tr><th data-act="sort" data-k="m">Modelo${arrow('m')}</th>${COLS.map(([k, l]) =>
+  const head = `<tr><th data-act="sort" data-k="m">Model${arrow('m')}</th>${COLS.map(([k, l]) =>
     `<th data-act="sort" data-k="${k}">${l}${arrow(k)}</th>`).join('')}<th data-act="sort" data-k="params">Params${arrow('params')}</th></tr>`;
   const body = sorted.map(r => `<tr data-act="open" data-m="${esc(r.m)}"><td class="name">${esc(r.m)}</td>${COLS.map(([k]) =>
-    `<td class="${k !== 'threshold' && r[k] === bestOf[k] ? 'best' : ''}">${num(r[k])}</td>`).join('')}<td>${r.params != null ? (r.params / 1e6).toFixed(1).replace('.', ',') + ' M' : '—'}</td></tr>`).join('');
+    `<td class="${k !== 'threshold' && r[k] === bestOf[k] ? 'best' : ''}">${num(r[k])}</td>`).join('')}<td>${r.params != null ? (r.params / 1e6).toFixed(1) + ' M' : '—'}</td></tr>`).join('');
 
   return `
-    <div class="toolbar"><span class="sub">Métricas no conjunto de teste</span><span class="spacer"></span>${thrToggle()}</div>
+    <div class="toolbar"><span class="sub">Test set metrics</span><span class="spacer"></span>${thrToggle()}</div>
     <div class="grid stats">
-      <div class="card stat"><div class="k">Modelos</div><div class="v">${rows.length}</div><div class="s">avaliados</div></div>
-      ${stat('Melhor AUC', bAuc, 'auc')}${stat('Melhor bAcc 1×resto', bBacc, 'balanced_accuracy')}${stat('Melhor bAcc multiclasse', bMc, 'multiclass_bacc')}${stat('Maior sensibilidade', bSens, 'sensitivity')}${stat('Maior especificidade', bSpec, 'specificity')}
+      <div class="card stat"><div class="k">Models</div><div class="v">${rows.length}</div><div class="s">evaluated</div></div>
+      ${stat('Best macro AUC', bAuc, 'auc')}${stat('Best bAcc one-vs-rest', bBacc, 'balanced_accuracy')}${stat('Best multiclass bAcc', bMc, 'multiclass_bacc')}${stat('Highest sensitivity', bSens, 'sensitivity')}${stat('Highest specificity', bSpec, 'specificity')}
     </div>
-    <h2>Comparação</h2>
+    <h2>Comparison</h2>
     <div class="card tablewrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>
-    <h2>Gráfico do projeto</h2>
+    <h2>Project chart</h2>
     <div class="card" id="bar-host"></div>
-    <p class="note">${THR[S.thr]} · clique em uma métrica da legenda para ligar ou desligar a barra; clique em um modelo para abrir os detalhes.</p>
+    <p class="note">${THR[S.thr]} · click a metric in the legend to toggle its bar; click a model to open its details.</p>
     ${viewTraining()}`;
 }
 
 /* ---------- estatísticas do treinamento (comuns a todos os modelos) ---------- */
-const yesNo = v => v ? 'sim' : 'não';
-const int = v => Number(v).toLocaleString('pt-BR');
-const dec = v => String(v).replace('.', ',');
-const list = v => v.length ? v.join(', ') : 'nenhuma';
-const modelDefault = v => v ? String(v) : 'padrão de cada modelo';
+const yesNo = v => v ? 'yes' : 'no';
+const int = v => Number(v).toLocaleString('en-US');
+const dec = v => String(v);
+const list = v => v.length ? v.join(', ') : 'none';
+// Textos gravados pelo main.py em versões anteriores (em português) ou pela atual.
+const OLD_TEXT = {
+  'AUC macro de validação': 'Macro AUC (validation)',
+  'BCEWithLogitsLoss (pos_weight por classe)': 'BCEWithLogitsLoss (per-class pos_weight)',
+};
+const monitorText = v => OLD_TEXT[v] ?? String(v);
+const lossText = v => OLD_TEXT[v] ?? String(v);
+const modelDefault = v => v ? String(v) : "each model's default";
 const GROUPS = [
-  ['Dados', [
-    ['classes', 'Classes (rótulos de saída)', list],
-    ['classes_dropped', 'Classes descartadas', list], ['val_frac', 'Fração de validação', v => dec(v * 100) + '%'],
-    ['pos_weight', 'Peso positivo por classe', v => Object.entries(v).map(([c, w]) => `${c} ${num(w, 1)}`).join('; ')], ['subset', 'Subconjunto', v => v ? `${int(v)} por split` : 'não (dados completos)'],
-    ['cache_size', 'Imagens em cache', v => `${v} × ${v} px`], ['seed', 'Seed', String],
+  ['Data', [
+    ['classes', 'Classes (output labels)', list],
+    ['classes_dropped', 'Dropped classes', list], ['val_frac', 'Validation fraction', v => dec(v * 100) + '%'],
+    ['pos_weight', 'Positive weight per class', v => Object.entries(v).map(([c, w]) => `${c} ${num(w, 1)}`).join('; ')], ['subset', 'Subset', v => v ? `${int(v)} per split` : 'no (full data)'],
+    ['cache_size', 'Cached images', v => `${v} × ${v} px`], ['seed', 'Seed', String],
   ]],
-  ['Treinamento', [
-    ['epochs', 'Épocas (máximo)', String], ['patience', 'Paciência (early stopping)', String],
-    ['monitor', 'Métrica monitorada', String], ['freeze_epochs', 'Épocas com backbone congelado', String],
-    ['lr', 'Learning rate inicial', dec], ['weight_decay', 'Weight decay', dec],
-    ['optimizer', 'Otimizador', String], ['scheduler', 'Scheduler', String], ['loss', 'Função de perda', String],
-    ['pretrained', 'Pesos ImageNet', yesNo], ['embedd', 'Idade na cabeça (--embedd)', yesNo],
-    ['age_fill', 'Idade usada quando ausente', v => `${dec(v)} anos`],
+  ['Training', [
+    ['epochs', 'Epochs (max)', String], ['patience', 'Patience (early stopping)', String],
+    ['monitor', 'Monitored metric', monitorText], ['freeze_epochs', 'Epochs with frozen backbone', String],
+    ['lr', 'Initial learning rate', dec], ['weight_decay', 'Weight decay', dec],
+    ['optimizer', 'Optimizer', String], ['scheduler', 'Scheduler', String], ['loss', 'Loss function', lossText],
+    ['pretrained', 'ImageNet weights', yesNo], ['embedd', 'Age in the head (--embedd)', yesNo],
+    ['age_fill', 'Age used when missing', v => `${dec(v)} years`],
   ]],
-  ['Execução', [
-    ['device', 'Dispositivo', String], ['torch', 'PyTorch', String], ['precision', 'Precisão', String],
-    ['compile', 'torch.compile', yesNo], ['num_workers', 'Workers do DataLoader', String],
-    ['cache_ram', 'Cache na RAM', yesNo], ['batch_size_flag', 'Batch size', modelDefault],
-    ['img_size_flag', 'Tamanho de entrada', modelDefault],
+  ['Run', [
+    ['device', 'Device', String], ['torch', 'PyTorch', String], ['precision', 'Precision', String],
+    ['compile', 'torch.compile', yesNo], ['num_workers', 'DataLoader workers', String],
+    ['cache_ram', 'Cache in RAM', yesNo], ['batch_size_flag', 'Batch size', modelDefault],
+    ['img_size_flag', 'Input size', modelDefault],
   ]],
 ];
 
@@ -559,25 +566,25 @@ const RUN_DEFAULTS = { embedd: false };
 function viewTraining() {
   const models = S.models.filter(m => S.metrics[m]?.run);
   const missing = S.models.filter(m => !S.metrics[m]?.run);
-  const title = '<h2>Estatísticas do treinamento</h2>';
-  if (!models.length) return title + '<div class="card"><span class="sub">Estes resultados não têm a configuração do treino salva. Ela é gravada nos modelos treinados com a versão atual do <code>main.py</code>.</span></div>';
+  const title = '<h2>Training statistics</h2>';
+  if (!models.length) return title + '<div class="card"><span class="sub">These results have no saved training configuration. It is recorded for models trained with the current version of <code>main.py</code>.</span></div>';
 
   const cards = GROUPS.map(([name, fields]) => `<div class="card"><h3>${name}</h3><dl>${fields.map(([k, label, fmt]) =>
     `<dt>${label}</dt>${cell(distinct(models, r => r[k] === undefined ? undefined : fmt(r[k])))}`).join('')}</dl></div>`).join('');
 
-  const splits = [['train', 'Treino'], ['val', 'Validação'], ['test', 'Teste']];
+  const splits = [['train', 'Train'], ['val', 'Validation'], ['test', 'Test']];
   const variants = distinct(models, r => r.splits && JSON.stringify(r.splits));
   const tables = variants.map(([json, ms]) => {
     const s = JSON.parse(json), cls = Object.keys(s.train?.per_class ?? s.val?.per_class ?? s.test?.per_class ?? {});
     return `<div class="card tablewrap">${variants.length > 1 ? `<div class="sub">${esc(ms.join(', '))}</div>` : ''}
-      <table><thead><tr><th>Split</th><th>Imagens</th>${cls.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${splits.filter(([k]) => s[k]).map(([k, l]) =>
+      <table><thead><tr><th>Split</th><th>Images</th>${cls.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${splits.filter(([k]) => s[k]).map(([k, l]) =>
         `<tr><td>${l}</td><td>${int(s[k].total)}</td>${cls.map(c => `<td>${int(s[k].per_class?.[c] ?? 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }).join('');
 
   const notes = [];
   const differs = variants.length > 1 || GROUPS.some(([, f]) => f.some(([k]) => distinct(models, r => JSON.stringify(r[k])).length > 1));
-  if (differs) notes.push('Há valores destacados ou várias tabelas porque os modelos foram treinados com configurações diferentes.');
-  if (missing.length) notes.push(`Sem configuração salva: ${esc(missing.join(', '))}.`);
+  if (differs) notes.push('Some values are highlighted or there are several tables because the models were trained with different settings.');
+  if (missing.length) notes.push(`No saved configuration: ${esc(missing.join(', '))}.`);
   return `${title}<div class="grid info">${cards}</div><div class="grid info" style="margin-top:12px">${tables}</div>`
     + (notes.length ? `<p class="note">${notes.join(' ')}</p>` : '');
 }
@@ -601,7 +608,7 @@ function viewCurves() {
       <div class="chips">${chips}</div>
     </div>
     <div class="card" id="curve-host"></div>
-    <p class="note">Passe o mouse sobre o gráfico para ver o valor de cada modelo por época.</p>`;
+    <p class="note">Hover over the chart to see each model's value per epoch.</p>`;
 }
 function mountCurves() {
   const host = $('#curve-host'); if (!host) return;
@@ -612,15 +619,15 @@ function mountCurves() {
 
 function viewModels() {
   const m = S.current;
-  if (!m) return '<div class="empty">Sem modelos.</div>';
+  if (!m) return '<div class="empty">No models.</div>';
   const t = S.metrics[m]?.[S.thr], h = S.hist[m];
-  const cards = t ? [['AUC macro', t.auc], ['mAP', t.map], ['Exact match', t.exact_match], ['bAcc 1×resto', t.balanced_accuracy], ['bAcc multiclasse', t.multiclass_bacc], ['Sensibilidade', t.sensitivity],
-    ['Especificidade', t.specificity], ['Precisão', t.precision], ['F1', t.f1], ['Acurácia', t.accuracy], ['Hamming loss', t.hamming_loss]]
+  const cards = t ? [['Macro AUC', t.auc], ['mAP', t.map], ['Exact match', t.exact_match], ['bAcc one-vs-rest', t.balanced_accuracy], ['Multiclass bAcc', t.multiclass_bacc], ['Sensitivity', t.sensitivity],
+    ['Specificity', t.specificity], ['Precision', t.precision], ['F1', t.f1], ['Accuracy', t.accuracy], ['Hamming loss', t.hamming_loss]]
     .map(([k, v]) => `<div class="card stat"><div class="k">${k}</div><div class="v">${num(v)}</div></div>`).join('') : '';
   let cm = '';
   if (t?.per_class) {
     const f = (v, d) => num(v, d ?? 3), cell = (v, d) => `<td>${f(v, d)}</td>`;
-    cm = `<table><thead><tr><th>Classe</th><th>Positivos</th><th>AUC</th><th>AP</th><th>Sensib.</th><th>Especif.</th><th>Precisão</th><th>F1</th><th>Limiar</th><th>VP</th><th>FP</th><th>FN</th><th>VN</th></tr></thead><tbody>${
+    cm = `<table><thead><tr><th>Class</th><th>Positives</th><th>AUC</th><th>AP</th><th>Sens.</th><th>Spec.</th><th>Precision</th><th>F1</th><th>Threshold</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th></tr></thead><tbody>${
       Object.entries(t.per_class).map(([c, p]) => { const [[tn, fp], [fn, tp]] = p.confusion;
         return `<tr><td>${esc(c)}</td><td>${p.support}</td>${cell(p.auc)}${cell(p.ap)}${cell(p.sensitivity)}${cell(p.specificity)}${cell(p.precision)}${cell(p.f1)}${cell(p.threshold, 2)}<td>${tp}</td><td>${fp}</td><td>${fn}</td><td>${tn}</td></tr>`; }).join('')}</tbody></table>`;
   }
@@ -629,17 +636,17 @@ function viewModels() {
     // melhor época gravada pelo treino (depende de --monitor); históricos antigos: maior AUC
     const bi = h.best_epoch ? h.best_epoch - 1 : h.val_auc.indexOf(Math.max(...h.val_auc));
     const monKey = { auc: 'val_auc', bacc_mc: 'val_bacc_mc', map: 'val_map' }[h.monitor] ?? 'val_auc';
-    const monName = { val_auc: 'AUC', val_bacc_mc: 'bAcc multiclasse', val_map: 'mAP' }[monKey];
+    const monName = { val_auc: 'AUC', val_bacc_mc: 'multiclass bAcc', val_map: 'mAP' }[monKey];
     info = `<div class="grid stats" style="margin-top:12px">
-      <div class="card stat"><div class="k">Épocas executadas</div><div class="v">${h.val_auc.length}</div></div>
-      <div class="card stat"><div class="k">Melhor época</div><div class="v">${bi + 1}</div></div>
-      <div class="card stat"><div class="k">Melhor ${monName} (val)</div><div class="v">${num(h[monKey][bi])}</div></div>
-      <div class="card stat"><div class="k">Parâmetros</div><div class="v">${S.metrics[m]?.params != null ? (S.metrics[m].params / 1e6).toFixed(1).replace('.', ',') + ' M' : '—'}</div></div></div>`;
-    hist = `<h2>Treinamento</h2><div class="grid two">
+      <div class="card stat"><div class="k">Epochs run</div><div class="v">${h.val_auc.length}</div></div>
+      <div class="card stat"><div class="k">Best epoch</div><div class="v">${bi + 1}</div></div>
+      <div class="card stat"><div class="k">Best ${monName} (val)</div><div class="v">${num(h[monKey][bi])}</div></div>
+      <div class="card stat"><div class="k">Parameters</div><div class="v">${S.metrics[m]?.params != null ? (S.metrics[m].params / 1e6).toFixed(1) + ' M' : '—'}</div></div></div>`;
+    hist = `<h2>Training</h2><div class="grid two">
       <div class="card"><div class="sub">Loss</div><div id="h-loss"></div></div>
-      <div class="card"><div class="sub">Validação</div><div id="h-val"></div></div></div>`;
+      <div class="card"><div class="sub">Validation</div><div id="h-val"></div></div></div>`;
   }
-  const imgs = [['history.png', 'Curvas de treino'], ['roc.png', 'Curvas ROC por classe'], ['confusion.png', 'Matrizes de confusão por classe'], ['confusion_full.png', 'Matriz de confusão completa']]
+  const imgs = [['history.png', 'Training curves'], ['roc.png', 'Per-class ROC curves'], ['confusion.png', 'Per-class confusion matrices'], ['confusion_full.png', 'Full confusion matrix']]
     .filter(([p]) => has(`${m}/${p}`)).map(([p, l]) =>
       `<figure><img data-act="zoom" src="${urlFor(`${m}/${p}`)}" alt="${l}" onerror="this.closest('figure').remove()" loading="lazy"><figcaption>${l}</figcaption></figure>`).join('');
 
@@ -649,17 +656,17 @@ function viewModels() {
       <span class="spacer"></span>${thrToggle()}
     </div>
     <div class="grid stats">${cards}</div>${info}
-    ${cm ? `<div class="card tablewrap" style="margin-top:12px"><div class="sub" style="margin-bottom:10px">Métricas por classe (teste, ${esc(THR[S.thr])}; VP/FP/FN/VN = verdadeiros/falsos positivos/negativos)</div>${cm}</div>` : ''}
+    ${cm ? `<div class="card tablewrap" style="margin-top:12px"><div class="sub" style="margin-bottom:10px">Per-class metrics (test, ${esc(THR[S.thr])}; TP/FP/FN/TN = true/false positives/negatives)</div>${cm}</div>` : ''}
     ${hist}
-    ${imgs ? `<h2>Imagens geradas</h2><div class="grid gallery">${imgs}</div>` : ''}
-    ${has(`${m}/summary.txt`) ? `<h2>Arquitetura</h2><details data-lazy="${esc(m)}/summary.txt"><summary>torchinfo summary</summary><pre></pre></details>` : ''}`;
+    ${imgs ? `<h2>Generated images</h2><div class="grid gallery">${imgs}</div>` : ''}
+    ${has(`${m}/summary.txt`) ? `<h2>Architecture</h2><details data-lazy="${esc(m)}/summary.txt"><summary>torchinfo summary</summary><pre></pre></details>` : ''}`;
 }
 function mountModels() {
   const m = S.current, h = S.hist[m]; if (!h) return;
   const mk = (id, keys) => { const host = $(id); if (!host) return;
     host.replaceChildren(lineChart(keys.map(([k, name, color]) => ({ name, color, values: h[k] || [] })), { height: 240, yFmt: v => v.toFixed(2) })); };
-  mk('#h-loss', [['train_loss', 'treino', PALETTE[0]], ['val_loss', 'validação', PALETTE[1]]]);
-  mk('#h-val', [['val_auc', 'AUC', PALETTE[0]], ['val_bacc', 'bAcc 1×resto', PALETTE[2]], ['val_bacc_mc', 'bAcc multiclasse', PALETTE[3]], ['val_map', 'mAP', PALETTE[4]]]);
+  mk('#h-loss', [['train_loss', 'train', PALETTE[0]], ['val_loss', 'validation', PALETTE[1]]]);
+  mk('#h-val', [['val_auc', 'AUC', PALETTE[0]], ['val_bacc', 'bAcc one-vs-rest', PALETTE[2]], ['val_bacc_mc', 'Multiclass bAcc', PALETTE[3]], ['val_map', 'mAP', PALETTE[4]]]);
 }
 
 function viewFiles() {
@@ -667,17 +674,17 @@ function viewFiles() {
   if (S.src.kind !== 'server') paths = [...S.src.files.keys()].filter(p => p.endsWith('.json')).sort();
   else paths = ['summary.json', 'split.json', ...S.models.flatMap(m => [`${m}/metrics.json`, `${m}/history.json`])];
   return `
-    <div class="toolbar"><span class="sub">Todos os .json carregados, abertos sob demanda</span><span class="spacer"></span>
-      <button data-act="download">Baixar JSON combinado</button></div>
-    <details data-lazy="::combined"><summary>combinado.json<span class="meta">métricas + histórico de todos os modelos</span></summary><pre></pre></details>
+    <div class="toolbar"><span class="sub">All loaded .json files, opened on demand</span><span class="spacer"></span>
+      <button data-act="download">Download combined JSON</button></div>
+    <details data-lazy="::combined"><summary>combined.json<span class="meta">metrics + history for all models</span></summary><pre></pre></details>
     ${paths.map(p => `<details data-lazy="${esc(p)}"><summary>${esc(p)}</summary><pre></pre></details>`).join('')}`;
 }
 
 function viewEmpty() {
-  return `<div class="empty"><h3>Nenhum resultado carregado</h3>
-    <p>Escolha a pasta <code>outputs</code> gerada pelo <code>main.py</code> (ou a raiz do projeto).</p>
-    <div class="actions"><button class="primary" data-act="pick">Abrir pasta outputs</button></div>
-    <p class="note">Dica: sirva o projeto com <code>python -m http.server</code> e abra <code>/viewer/</code> para carregar automaticamente.</p></div>`;
+  return `<div class="empty"><h3>No results loaded</h3>
+    <p>Choose the <code>outputs</code> folder generated by <code>main.py</code> (or the project root).</p>
+    <div class="actions"><button class="primary" data-act="pick">Open outputs folder</button></div>
+    <p class="note">Tip: serve the project with <code>python -m http.server</code> and open <code>/viewer/</code> to load it automatically.</p></div>`;
 }
 
 /* ---------- render ---------- */
@@ -710,7 +717,7 @@ $('#main').addEventListener('click', e => {
     case 'chip': S.sel.has(d.m) ? S.sel.delete(d.m) : S.sel.add(d.m); break;
     case 'zoom': $('#lb img').src = t.src; $('#lb').showModal(); return;
     case 'download': combined().then(o =>
-      download(JSON.stringify(o, null, 2), 'resultados_combinados.json', 'application/json')); return;
+      download(JSON.stringify(o, null, 2), 'combined_results.json', 'application/json')); return;
     default: return;
   }
   render();
@@ -731,11 +738,11 @@ $('#main').addEventListener('toggle', async e => {
   pre.dataset.done = 1;
   const p = d.dataset.lazy;
   if (p === '::combined') { pre.innerHTML = highlight(await combined()); return; }
-  if (p.endsWith('.txt')) { const t = await getText(p); pre.textContent = t ?? 'Arquivo não encontrado.'; return; }
+  if (p.endsWith('.txt')) { const t = await getText(p); pre.textContent = t ?? 'File not found.'; return; }
   const j = await getJSON(p);
-  pre.innerHTML = j == null ? 'Arquivo não encontrado ou inválido.' : highlight(j);
+  pre.innerHTML = j == null ? 'File not found or invalid.' : highlight(j);
   const meta = document.createElement('span'); meta.className = 'meta';
-  meta.textContent = Array.isArray(j) ? `${j.length} itens` : (j && typeof j === 'object' ? `${Object.keys(j).length} chaves` : '');
+  meta.textContent = Array.isArray(j) ? `${j.length} items` : (j && typeof j === 'object' ? `${Object.keys(j).length} keys` : '');
   $('summary', d).append(meta);
 }, true);
 $('#lb').addEventListener('click', () => $('#lb').close());

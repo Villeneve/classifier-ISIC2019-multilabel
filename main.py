@@ -1,4 +1,4 @@
-"""Compara arquiteturas na classificação binária (benigno x maligno) do ISIC-2019.
+"""Compara arquiteturas na classificação multilabel (8 classes) do ISIC-2019.
 
 Exemplos (dataset em ./ISIC-2019, GPU 1 por padrão; o cache de imagens é criado na 1ª execução):
     python main.py --models resnet50 --epochs 1 --subset 200   # smoke test
@@ -6,7 +6,7 @@ Exemplos (dataset em ./ISIC-2019, GPU 1 por padrão; o cache de imagens é criad
     python main.py --all                                       # todos os modelos disponíveis
     python main.py --gpu 0                                     # usa outra GPU
     python main.py --clear                                     # apaga outputs/ antes de treinar
-    python main.py --drop ak df vasc                           # remove essas classes (padrão: unk ak)
+    python main.py --drop ak df vasc                           # remove essas classes (padrão: unk)
     python main.py --embedd                                    # imagem + idade
 """
 import argparse
@@ -22,8 +22,8 @@ import torch
 from torchinfo import summary
 
 from config import AVAILABLE_MODELS, DEFAULT_MODELS, Config
-from data.dataset import CLASSES, MALIGNANT, check_drop, make_loaders
-from engine.metrics import compute_metrics, roc_auc, roc_curve, youden_threshold
+from data.dataset import CLASSES, check_drop, kept_classes, make_loaders
+from engine.metrics import class_thresholds, multilabel_metrics, roc_auc, roc_curve
 from engine.train import fit, predict
 from models.factory import build_model
 from utils.plots import plot_comparison, plot_confusion, plot_history, plot_roc
@@ -56,7 +56,7 @@ def parse_args():
     ap.add_argument("--drop", nargs="*", type=str.upper, choices=[*CLASSES, "UNK"], default=Config().drop,
                     metavar="CLASSE",
                     help="classes (colunas do CSV) a remover, ex.: --drop ak df vasc. Substitui o padrão "
-                         "(unk ak); UNK é sempre removida. Opções: " + " ".join([*CLASSES, "UNK"]).lower())
+                         "(só unk); UNK é sempre removida. Opções: " + " ".join([*CLASSES, "UNK"]).lower())
     ap.add_argument("--embedd", action="store_true",
                     help="concatena a idade/100 (via MLP 1-16-32) às features antes da camada de saída")
     ap.add_argument("--compile", action="store_true")
@@ -72,20 +72,19 @@ def parse_args():
 
 def run_info(cfg, counts, pos_weight):
     """Configuração do treino que não depende da arquitetura (exibida na Visão geral do visualizador)."""
-    kept = [c for c in CLASSES if c not in cfg.drop]
+    classes = kept_classes(cfg.drop)
     cuda = cfg.device.type == "cuda"
     return {
-        "classes_malignant": [c for c in kept if c in MALIGNANT],
-        "classes_benign": [c for c in kept if c not in MALIGNANT],
+        "classes": classes,
         "classes_dropped": list(cfg.drop),
-        "splits": {k: {"total": n, "malignant": mal, "benign": n - mal} for k, (n, mal) in counts.items()},
-        "pos_weight": round(pos_weight, 4),
+        "splits": {k: {"total": n, "per_class": dict(zip(classes, pos))} for k, (n, pos) in counts.items()},
+        "pos_weight": dict(zip(classes, (round(w, 4) for w in pos_weight))),
         "val_frac": cfg.val_frac, "subset": cfg.subset, "cache_size": cfg.cache_size, "seed": cfg.seed,
         "epochs": cfg.epochs, "patience": cfg.patience, "freeze_epochs": cfg.freeze_epochs,
         "lr": cfg.lr, "weight_decay": cfg.weight_decay, "pretrained": cfg.pretrained,
         "batch_size_flag": cfg.batch_size, "img_size_flag": cfg.img_size,  # 0 = padrão de cada modelo
-        "optimizer": "AdamW", "scheduler": "CosineAnnealingLR", "loss": "BCEWithLogitsLoss",
-        "monitor": "AUC de validação",
+        "optimizer": "AdamW", "scheduler": "CosineAnnealingLR", "loss": "BCEWithLogitsLoss (pos_weight por classe)",
+        "monitor": "AUC macro de validação",
         "precision": "bf16" if cuda else "fp32", "compile": cfg.compile,
         "num_workers": cfg.num_workers, "cache_ram": cfg.cache_ram,
         "device": torch.cuda.get_device_name(cfg.device) if cuda else "CPU", "torch": torch.__version__,
@@ -97,14 +96,16 @@ def run_model(name, cfg):
     out = os.path.join(cfg.out_dir, label)
     os.makedirs(out, exist_ok=True)
     device, size = cfg.device, cfg.size_for(name)
+    classes = kept_classes(cfg.drop)
     set_seed(cfg.seed)
 
     loaders, pos_weight, counts = make_loaders(cfg, cfg.batch_for(name))
     cfg.rebuild_cache = False  # o cache é refeito só uma vez por execução, não a cada modelo
-    print(f"\n=== {label} | size {size} | batch {cfg.batch_for(name)} | pos_weight {pos_weight:.2f}")
-    print("splits (n, n_maligno):", counts)
+    print(f"\n=== {label} | size {size} | batch {cfg.batch_for(name)} | classes {' '.join(classes)}")
+    print("pos_weight:", {c: round(w, 2) for c, w in zip(classes, pos_weight)})
+    print("splits (n, positivos por classe):", counts)
 
-    model = build_model(name, cfg.pretrained, cfg.embedd).to(device)
+    model = build_model(name, len(classes), cfg.pretrained, cfg.embedd).to(device)
     if cfg.embedd:  # duas entradas: imagem e idade
         info = summary(model, input_data=[torch.zeros(1, 3, size, size), torch.zeros(1, 1)], device=device,
                        verbose=0)
@@ -117,24 +118,28 @@ def run_model(name, cfg):
     model = model.to(memory_format=torch.channels_last)
     fwd = torch.compile(model) if cfg.compile else model
 
-    hist = fit(model, fwd, loaders, cfg, size, pos_weight, out)
+    hist = fit(model, fwd, loaders, cfg, size, pos_weight, classes, out)
     plot_history(hist, os.path.join(out, "history.png"))
 
-    # Limiar escolhido na validação (Youden) e aplicado no teste.
+    # Um limiar por classe, escolhido na validação (Youden) e aplicado no teste.
     pv, yv, _ = predict(fwd, loaders["val"], device, size, desc="val")
-    thr = youden_threshold(yv, pv)
+    thrs = class_thresholds(yv, pv)
     pt, yt, _ = predict(fwd, loaders["test"], device, size, desc="test")
-    res = {"test_youden": compute_metrics(yt, pt, thr), "test_0.5": compute_metrics(yt, pt, 0.5),
+    res = {"test_youden": multilabel_metrics(yt, pt, thrs, classes),
+           "test_0.5": multilabel_metrics(yt, pt, 0.5, classes),
            "params": info.total_params, "run": run_info(cfg, counts, pos_weight)}
     if cfg.embedd:
         res["run"].update(embedd=True, **loaders["train"].dataset.age_info)
     with open(os.path.join(out, "metrics.json"), "w") as f:
         json.dump(res, f, indent=2)
 
-    fpr, tpr, _ = roc_curve(yt, pt)
-    plot_roc(fpr, tpr, roc_auc(yt, pt), os.path.join(out, "roc.png"), f"ROC - {label}")
-    plot_confusion(res["test_youden"]["confusion"], os.path.join(out, "confusion.png"),
-                   f"{label} (limiar {thr:.2f})")
+    curves = {}
+    for c, cname in enumerate(classes):
+        fpr, tpr, _ = roc_curve(yt[:, c], pt[:, c])
+        curves[cname] = (fpr, tpr, roc_auc(yt[:, c], pt[:, c]))
+    plot_roc(curves, os.path.join(out, "roc.png"), f"ROC por classe - {label}")
+    plot_confusion({c: m["confusion"] for c, m in res["test_youden"]["per_class"].items()},
+                   os.path.join(out, "confusion.png"), f"{label} (limiar de Youden por classe)")
 
     del model, fwd, loaders
     gc.collect()
@@ -152,7 +157,7 @@ def main():
         torch.cuda.set_device(device)
     name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
     print(f"device: {device} ({name}) | torch {torch.__version__}")
-    print("classes descartadas:", " ".join(cfg.drop))
+    print("classes descartadas:", " ".join(cfg.drop), "| classes usadas:", " ".join(kept_classes(cfg.drop)))
     if cfg.clear:
         # Só apaga depois de validar a GPU e o dataset, para não perder resultados à toa.
         if not os.path.isdir(cfg.data_root):
@@ -167,13 +172,14 @@ def main():
     for name in cfg.models:
         done[cfg.run_name(name)] = run_model(name, cfg)
         # Resumo e gráfico incluem também as execuções anteriores que estão na pasta.
-        table = {n: r["test_youden"] for n, r in merge_summary(cfg.out_dir, done).items()}
+        table = {n: {k: v or 0.0 for k, v in r["test_youden"].items() if not isinstance(v, dict)}
+                 for n, r in merge_summary(cfg.out_dir, done).items()}  # None (classe sem dados) -> 0
         plot_comparison(table, os.path.join(cfg.out_dir, "comparison.png"))
 
-    print("\n* = treinado nesta execução")
-    print(f"{'modelo':30s} {'AUC':>6s} {'bAcc':>6s} {'Sens':>6s} {'Spec':>6s} {'F1':>6s}")
+    print("\n* = treinado nesta execução (médias entre classes, limiar de Youden por classe)")
+    print(f"{'modelo':30s} {'AUC':>6s} {'mAP':>6s} {'bAcc':>6s} {'Sens':>6s} {'Spec':>6s} {'F1':>6s}")
     for n, m in sorted(table.items(), key=lambda kv: -kv[1]["auc"]):
-        print(f"{n + (' *' if n in done else ''):30s} {m['auc']:6.3f} {m['balanced_accuracy']:6.3f} "
+        print(f"{n + (' *' if n in done else ''):30s} {m['auc']:6.3f} {m.get('map', 0.0):6.3f} {m['balanced_accuracy']:6.3f} "
               f"{m['sensitivity']:6.3f} {m['specificity']:6.3f} {m['f1']:6.3f}")
 
 

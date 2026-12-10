@@ -1,4 +1,4 @@
-"""Loop de treino/validação com bf16, early stopping e checkpoint do melhor modelo."""
+"""Loop de treino/validação multilabel com bf16, early stopping e checkpoint do melhor modelo."""
 import json
 import os
 
@@ -8,7 +8,7 @@ import torch.nn as nn
 from tqdm import tqdm
 
 from data.augment import augment_train, preprocess_eval
-from engine.metrics import roc_auc, compute_metrics
+from engine.metrics import multilabel_metrics
 from models.factory import freeze_backbone_norm, set_backbone_trainable
 
 
@@ -21,14 +21,14 @@ def _prep(x, y, device, size, train):
 
 @torch.no_grad()
 def predict(fwd, loader, device, size, criterion=None, desc="eval"):
-    """Retorna (probabilidades, rótulos, loss média) como numpy."""
+    """Retorna (probabilidades [N,C], rótulos [N,C], loss média) como numpy."""
     fwd.eval()
     probs, labels, total, n = [], [], 0.0, 0
     for x, y, *extra in tqdm(loader, desc=desc, leave=False):   # extra: [idade] com --embedd
         x, y = _prep(x, y, device, size, train=False)
         extra = [e.to(device, non_blocking=True) for e in extra]
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-            logits = fwd(x, *extra).squeeze(1)
+            logits = fwd(x, *extra)
         logits = logits.float()
         if criterion is not None:
             total += criterion(logits, y).item() * len(y)
@@ -38,10 +38,10 @@ def predict(fwd, loader, device, size, criterion=None, desc="eval"):
     return (torch.cat(probs).numpy(), torch.cat(labels).numpy(), total / max(n, 1))
 
 
-def fit(model, fwd, loaders, cfg, size, pos_weight, out_dir):
+def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
     """Treina `model` (fwd = model ou versão compilada). Salva best.pt e history.json."""
     device = cfg.device
-    criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight], device=device))
+    criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(pos_weight, dtype=torch.float32, device=device))
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg.epochs)
 
@@ -60,7 +60,7 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, out_dir):
             x, y = _prep(x, y, device, size, train=True)
             extra = [e.to(device, non_blocking=True) for e in extra]
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
-                logits = fwd(x, *extra).squeeze(1)
+                logits = fwd(x, *extra)
             loss = criterion(logits.float(), y)
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -71,12 +71,12 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, out_dir):
         sched.step()
 
         p, y, vloss = predict(fwd, loaders["val"], device, size, criterion, desc="val")
-        auc = roc_auc(y, p)
-        bacc = compute_metrics(y, p)["balanced_accuracy"]
+        vm = multilabel_metrics(y, p, 0.5, classes)  # médias entre classes (macro)
+        auc, bacc = vm["auc"] if vm["auc"] is not None else 0.0, vm["balanced_accuracy"] or 0.0
         for k, v in zip(hist, (run / max(n, 1), vloss, auc, bacc, opt.param_groups[0]["lr"])):
             hist[k].append(float(v))
         print(f"ep {ep + 1:02d} | train {hist['train_loss'][-1]:.4f} | val {vloss:.4f} "
-              f"| AUC {auc:.4f} | bAcc {bacc:.4f}")
+              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f}")
 
         if auc > best_auc:
             best_auc, bad = auc, 0

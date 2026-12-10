@@ -64,14 +64,14 @@ class Config:
     epochs: int = 30
     lr: float = 1e-4
     weight_decay: float = 1e-4
-    patience: int = 6                   # early stopping (épocas sem melhora do AUC de validação)
+    patience: int = 6                   # early stopping (épocas sem melhora do AUC macro de validação)
     freeze_epochs: int = 0              # épocas iniciais só treinando a cabeça
     num_workers: int = 2                # CPU fraca: poucos workers (só lê o cache uint8, sem decode)
     cache_ram: bool = False             # carrega o cache .npy inteiro na RAM (~15 GB) em vez de mmap
     cache_dir: str = "cache"            # onde ficam os caches uint8 das imagens
     cache_size: int = 450               # lado (px) do cache quadrado
     rebuild_cache: bool = False         # força refazer o cache
-    drop: list = field(default_factory=lambda: ["UNK", "AK"])  # classes removidas (UNK sai sempre)
+    drop: list = field(default_factory=lambda: ["UNK"])  # classes removidas (UNK sai sempre)
     subset: int = 0                     # >0: usa só N amostras por split (smoke test)
     batch_size: int = 0                 # >0: sobrescreve BATCH_SIZE
     img_size: int = 0                   # >0: sobrescreve INPUT_SIZE

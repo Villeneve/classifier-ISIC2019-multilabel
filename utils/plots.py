@@ -13,7 +13,9 @@ def plot_history(hist, path):
     ax[0].plot(ep, hist["val_loss"], label="validação")
     ax[0].set(title="Loss", xlabel="época")
     ax[1].plot(ep, hist["val_auc"], label="AUC macro")
-    ax[1].plot(ep, hist["val_bacc"], label="Acc. balanceada macro")
+    ax[1].plot(ep, hist["val_bacc"], label="bAcc 1×resto macro")
+    if "val_bacc_mc" in hist:  # históricos antigos não têm
+        ax[1].plot(ep, hist["val_bacc_mc"], label="bAcc multiclasse")
     ax[1].set(title="Validação", xlabel="época")
     ax[2].plot(ep, hist["lr"])
     ax[2].set(title="Learning rate", xlabel="época")

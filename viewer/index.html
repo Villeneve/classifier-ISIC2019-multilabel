@@ -170,7 +170,8 @@ const COLS = [
 const THR = { test_youden: 'Limiar de Youden', 'test_0.5': 'Limiar 0,5' };
 const CURVES = {
   val_auc: ['AUC (validação)', v => v.toFixed(3)],
-  val_bacc: ['Acc. balanceada (validação)', v => v.toFixed(3)],
+  val_bacc: ['bAcc 1×resto (validação)', v => v.toFixed(3)],
+  val_bacc_mc: ['bAcc multiclasse (validação)', v => v.toFixed(3)],
   val_loss: ['Loss (validação)', v => v.toFixed(3)],
   train_loss: ['Loss (treino)', v => v.toFixed(3)],
   lr: ['Learning rate', v => v.toExponential(1)],
@@ -654,7 +655,7 @@ function mountModels() {
   const mk = (id, keys) => { const host = $(id); if (!host) return;
     host.replaceChildren(lineChart(keys.map(([k, name, color]) => ({ name, color, values: h[k] || [] })), { height: 240, yFmt: v => v.toFixed(2) })); };
   mk('#h-loss', [['train_loss', 'treino', PALETTE[0]], ['val_loss', 'validação', PALETTE[1]]]);
-  mk('#h-val', [['val_auc', 'AUC', PALETTE[0]], ['val_bacc', 'Acc. bal.', PALETTE[2]]]);
+  mk('#h-val', [['val_auc', 'AUC', PALETTE[0]], ['val_bacc', 'bAcc 1×resto', PALETTE[2]], ['val_bacc_mc', 'bAcc multiclasse', PALETTE[3]]]);
 }
 
 function viewFiles() {

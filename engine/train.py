@@ -45,7 +45,7 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg.epochs)
 
-    hist = {k: [] for k in ("train_loss", "val_loss", "val_auc", "val_bacc", "lr")}
+    hist = {k: [] for k in ("train_loss", "val_loss", "val_auc", "val_bacc", "val_bacc_mc", "lr")}
     best_auc, bad, ckpt = -1.0, 0, os.path.join(out_dir, "best.pt")
 
     for ep in range(cfg.epochs):
@@ -73,10 +73,11 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
         p, y, vloss = predict(fwd, loaders["val"], device, size, criterion, desc="val")
         vm = multilabel_metrics(y, p, 0.5, classes)  # médias entre classes (macro)
         auc, bacc = vm["auc"] if vm["auc"] is not None else 0.0, vm["balanced_accuracy"] or 0.0
-        for k, v in zip(hist, (run / max(n, 1), vloss, auc, bacc, opt.param_groups[0]["lr"])):
+        bacc_mc = vm["multiclass_bacc"] or 0.0  # acurácia balanceada multiclasse (argmax) na validação
+        for k, v in zip(hist, (run / max(n, 1), vloss, auc, bacc, bacc_mc, opt.param_groups[0]["lr"])):
             hist[k].append(float(v))
         print(f"ep {ep + 1:02d} | train {hist['train_loss'][-1]:.4f} | val {vloss:.4f} "
-              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f}")
+              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f} | bAcc_mc {bacc_mc:.4f}")
 
         if auc > best_auc:
             best_auc, bad = auc, 0

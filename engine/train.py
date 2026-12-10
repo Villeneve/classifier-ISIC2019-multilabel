@@ -8,6 +8,7 @@ import torch.nn as nn
 from tqdm import tqdm
 
 from data.augment import augment_train, preprocess_eval
+from config import MONITORS
 from engine.metrics import multilabel_metrics
 from models.factory import freeze_backbone_norm, set_backbone_trainable
 
@@ -45,8 +46,9 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg.epochs)
 
-    hist = {k: [] for k in ("train_loss", "val_loss", "val_auc", "val_bacc", "val_bacc_mc", "lr")}
-    best_auc, bad, ckpt = -1.0, 0, os.path.join(out_dir, "best.pt")
+    hist = {k: [] for k in ("train_loss", "val_loss", "val_auc", "val_bacc", "val_bacc_mc", "val_map", "lr")}
+    mon_label, mon_hist, _ = MONITORS[cfg.monitor]
+    best, best_ep, bad, ckpt = (-1.0, -1.0), 0, 0, os.path.join(out_dir, "best.pt")
 
     for ep in range(cfg.epochs):
         frozen = ep < cfg.freeze_epochs
@@ -74,13 +76,16 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
         vm = multilabel_metrics(y, p, 0.5, classes)  # médias entre classes (macro)
         auc, bacc = vm["auc"] if vm["auc"] is not None else 0.0, vm["balanced_accuracy"] or 0.0
         bacc_mc = vm["multiclass_bacc"] or 0.0  # acurácia balanceada multiclasse (argmax) na validação
-        for k, v in zip(hist, (run / max(n, 1), vloss, auc, bacc, bacc_mc, opt.param_groups[0]["lr"])):
+        vmap = vm["map"] or 0.0
+        for k, v in zip(hist, (run / max(n, 1), vloss, auc, bacc, bacc_mc, vmap, opt.param_groups[0]["lr"])):
             hist[k].append(float(v))
         print(f"ep {ep + 1:02d} | train {hist['train_loss'][-1]:.4f} | val {vloss:.4f} "
-              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f} | bAcc_mc {bacc_mc:.4f}")
+              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f} | bAcc_mc {bacc_mc:.4f} | mAP {vmap:.4f}")
 
-        if auc > best_auc:
-            best_auc, bad = auc, 0
+        # Melhor época = maior valor da métrica monitorada; com outra que não a AUC, a AUC desempata.
+        score = (hist[mon_hist][-1], auc if cfg.monitor != "auc" else 0.0)
+        if score > best:
+            best, best_ep, bad = score, ep + 1, 0
             torch.save(model.state_dict(), ckpt)
         else:
             bad += 1
@@ -89,6 +94,6 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
                 break
 
     with open(os.path.join(out_dir, "history.json"), "w") as f:
-        json.dump(hist, f)
+        json.dump({**hist, "monitor": cfg.monitor, "best_epoch": best_ep}, f)  # só as listas são curvas
     model.load_state_dict(torch.load(ckpt, map_location=device))
     return hist

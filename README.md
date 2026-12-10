@@ -10,7 +10,8 @@ modelo prevê, de uma vez, a presença de cada uma das 8 classes (`MEL NV BCC AK
   imagem, então na prática quase todos os vetores têm um único 1; o código aceita mais de um.
 - **Perda:** `BCEWithLogitsLoss` com `pos_weight` por classe (negativos / positivos de cada classe no treino).
 - **Limiar:** um por classe (índice de Youden na validação), aplicado no teste.
-- **Métrica monitorada (early stopping):** AUC macro da validação.
+- **Métrica monitorada (melhor época e early stopping):** escolhida por `--monitor` (padrão: bAcc multiclasse da
+  validação; ver [Escolha da melhor época](#escolha-da-melhor-época---monitor)).
 
 ## Ambiente-alvo
 RTX 5060 Ti 16 GB, Ubuntu 24.04, AMD FX-8320E, 32 GB RAM, Python 3.10.
@@ -66,7 +67,7 @@ python main.py --models resnet18 swin_t
 python main.py --clear --all
 ```
 
-Opções úteis: `--gpu`, `--data-root`, `--models` ou `--all` (um ou outro), `--embedd`, `--clear`, `--out-dir`, `--epochs`, `--lr`, `--patience`, `--freeze-epochs`, `--batch-size`,
+Opções úteis: `--gpu`, `--data-root`, `--models` ou `--all` (um ou outro), `--embedd`, `--clear`, `--out-dir`, `--epochs`, `--lr`, `--patience`, `--monitor`, `--freeze-epochs`, `--batch-size`,
 `--img-size`, `--num-workers`, `--drop`, `--cache-dir`, `--rebuild-cache`, `--cache-ram` (cache inteiro na RAM, ~15 GB), `--compile`, `--no-pretrained`, `--seed`.
 
 ### Descartar classes (`--drop`)
@@ -85,6 +86,32 @@ python main.py --drop ak df vasc        # remove unk, ak, df e vasc: 4 classes
 - Precisam sobrar ao menos 2 classes; senão o programa para antes de treinar (e antes de `--clear` apagar algo).
 - Execuções com `--drop` diferentes usam conjuntos e saídas diferentes e não são comparáveis. O cache não precisa ser
   refeito.
+
+### Escolha da melhor época (`--monitor`)
+Define qual métrica **da validação** escolhe o checkpoint (`best.pt`) e conta a paciência do early stopping:
+
+| Valor | Métrica |
+|-------|---------|
+| `bacc_mc` (padrão) | acurácia balanceada multiclasse (média da revocação por classe, previsão por argmax) |
+| `auc` | AUC macro |
+| `map` | mAP (média da precisão média por classe) |
+
+```bash
+python main.py --monitor bacc_mc     # padrão
+python main.py --monitor auc         # comportamento das versões anteriores (AUC macro)
+```
+
+- Com `bacc_mc` ou `map`, a **AUC macro desempata**: uma época só vira a melhor se a métrica for maior ou, em
+  empate, se a AUC for maior. Isso importa porque a bAcc multiclasse é discreta e empata com facilidade.
+- A paciência (`--patience`) conta as épocas sem melhora **da métrica escolhida**.
+- A validação não toca o teste: trocar o monitor não vaza informação do teste para a escolha.
+- A bAcc multiclasse é mais ruidosa que a AUC nas classes raras (DF, VASC, SCC têm poucas dezenas de positivos na
+  validação). Se o treino parar cedo demais ou escolher épocas instáveis, use `--monitor auc`.
+- O monitor usado fica em `run.monitor` do `metrics.json` e em `monitor`/`best_epoch` do `history.json`; o
+  visualizador mostra a melhor época e o valor da métrica correspondente. Modelos com monitores diferentes aparecem
+  destacados em *Estatísticas do treinamento*, e os resultados deles não são diretamente comparáveis.
+- A cada época o terminal mostra AUC macro, bAcc macro, bAcc multiclasse e mAP da validação, e as quatro são salvas
+  em `history.json` (`val_auc`, `val_bacc`, `val_bacc_mc`, `val_map`).
 
 ### Idade como entrada extra (`--embedd`)
 Com `--embedd`, o modelo recebe a imagem e a idade do paciente (`age_approx` dos `Metadata.csv` de treino **e de
@@ -271,7 +298,7 @@ Ordem de aplicação:
   rotação, flip, zoom, brilho, contraste e saturação são aplicados por amostra no batch em `cuda`
   (detalhes em [Data augmentation](#data-augmentation)).
 - **Velocidade/memória**: bf16, `channels_last`, `cudnn.benchmark`, `torch.compile` opcional.
-- **Treino**: AdamW + CosineAnnealing, early stopping pelo AUC macro de validação, melhor checkpoint restaurado.
+- **Treino**: AdamW + CosineAnnealing, early stopping e melhor checkpoint pela métrica de `--monitor` (validação).
 - **`--freeze-epochs`**: nessas épocas só a cabeça treina e os BatchNorm do extrator ficam em modo `eval` (as
   estatísticas dos pesos pré-treinados não mudam). O early stopping não leva o congelamento em conta.
 - **Limiar**: um por classe, escolhido na validação (índice de Youden) e aplicado no teste; métricas em 0,5 também

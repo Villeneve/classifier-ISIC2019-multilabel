@@ -21,7 +21,7 @@ os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
 import torch
 from torchinfo import summary
 
-from config import AVAILABLE_MODELS, DEFAULT_MODELS, Config
+from config import AVAILABLE_MODELS, DEFAULT_MODELS, DEFAULT_MONITOR, MONITORS, Config
 from data.dataset import CLASSES, check_drop, kept_classes, make_loaders
 from engine.metrics import class_thresholds, multilabel_metrics, roc_auc, roc_curve
 from engine.train import fit, predict
@@ -44,6 +44,9 @@ def parse_args():
     ap.add_argument("--epochs", type=int, default=Config.epochs)
     ap.add_argument("--lr", type=float, default=Config.lr)
     ap.add_argument("--patience", type=int, default=Config.patience)
+    ap.add_argument("--monitor", choices=list(MONITORS), default=DEFAULT_MONITOR,
+                    help="métrica de validação que escolhe a melhor época (checkpoint e early stopping); "
+                         "fora a auc, a AUC desempata. --monitor auc reproduz o comportamento anterior")
     ap.add_argument("--freeze-epochs", type=int, default=Config.freeze_epochs)
     ap.add_argument("--batch-size", type=int, default=0)
     ap.add_argument("--img-size", type=int, default=0)
@@ -64,7 +67,7 @@ def parse_args():
     a = ap.parse_args()
     return Config(data_root=a.data_root, gpu=a.gpu, out_dir=a.out_dir,
                   models=list(AVAILABLE_MODELS) if a.all else a.models, pretrained=not a.no_pretrained,
-                  epochs=a.epochs, lr=a.lr, patience=a.patience, freeze_epochs=a.freeze_epochs,
+                  epochs=a.epochs, lr=a.lr, patience=a.patience, monitor=a.monitor, freeze_epochs=a.freeze_epochs,
                   num_workers=a.num_workers, cache_ram=a.cache_ram, cache_dir=a.cache_dir, rebuild_cache=a.rebuild_cache, drop=sorted({"UNK", *a.drop}), subset=a.subset,
                   batch_size=a.batch_size, img_size=a.img_size, compile=a.compile, seed=a.seed, clear=a.clear,
                   embedd=a.embedd)
@@ -84,7 +87,8 @@ def run_info(cfg, counts, pos_weight):
         "lr": cfg.lr, "weight_decay": cfg.weight_decay, "pretrained": cfg.pretrained,
         "batch_size_flag": cfg.batch_size, "img_size_flag": cfg.img_size,  # 0 = padrão de cada modelo
         "optimizer": "AdamW", "scheduler": "CosineAnnealingLR", "loss": "BCEWithLogitsLoss (pos_weight por classe)",
-        "monitor": "AUC macro de validação",
+        "monitor": MONITORS[cfg.monitor][0] + " de validação" + ("" if cfg.monitor == "auc" else " (desempate: AUC macro)"),
+        "monitor_key": cfg.monitor,
         "precision": "bf16" if cuda else "fp32", "compile": cfg.compile,
         "num_workers": cfg.num_workers, "cache_ram": cfg.cache_ram,
         "device": torch.cuda.get_device_name(cfg.device) if cuda else "CPU", "torch": torch.__version__,

@@ -46,6 +46,15 @@ AVAILABLE_MODELS = [
 INPUT_SIZE = {"efficientnet_b3": 300, "inception_v3": 299, "swin_v2_t": 256, "efficientnet_v2_s": 384}
 DEFAULT_SIZE = 224
 
+# Métricas aceitas por --monitor (escolhem a melhor época: checkpoint e early stopping), todas na validação.
+# nome -> (rótulo, chave do histórico, chave em multilabel_metrics)
+MONITORS = {
+    "auc": ("AUC macro", "val_auc", "auc"),
+    "bacc_mc": ("bAcc multiclasse", "val_bacc_mc", "multiclass_bacc"),
+    "map": ("mAP", "val_map", "map"),
+}
+DEFAULT_MONITOR = "bacc_mc"
+
 # Batch size por modelo (padrão 64) — ajustado para 16 GB de VRAM com bf16.
 BATCH_SIZE = {"efficientnet_b3": 32, "convnext_tiny": 48, "swin_t": 48, "densenet121": 48,
               "resnext50_32x4d": 48, "maxvit_t": 32, "swin_v2_t": 32, "convnext_small": 32,
@@ -64,7 +73,8 @@ class Config:
     epochs: int = 30
     lr: float = 1e-4
     weight_decay: float = 1e-4
-    patience: int = 6                   # early stopping (épocas sem melhora do AUC macro de validação)
+    patience: int = 6                   # early stopping (épocas sem melhora da métrica de --monitor)
+    monitor: str = DEFAULT_MONITOR      # métrica de validação que escolhe a melhor época (ver MONITORS)
     freeze_epochs: int = 0              # épocas iniciais só treinando a cabeça
     num_workers: int = 2                # CPU fraca: poucos workers (só lê o cache uint8, sem decode)
     cache_ram: bool = False             # carrega o cache .npy inteiro na RAM (~15 GB) em vez de mmap

@@ -16,6 +16,8 @@ def plot_history(hist, path):
     ax[1].plot(ep, hist["val_bacc"], label="bAcc 1×resto macro")
     if "val_bacc_mc" in hist:  # históricos antigos não têm
         ax[1].plot(ep, hist["val_bacc_mc"], label="bAcc multiclasse")
+    if "val_map" in hist:
+        ax[1].plot(ep, hist["val_map"], label="mAP")
     ax[1].set(title="Validação", xlabel="época")
     ax[2].plot(ep, hist["lr"])
     ax[2].set(title="Learning rate", xlabel="época")

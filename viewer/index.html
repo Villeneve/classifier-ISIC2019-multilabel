@@ -8,13 +8,13 @@
 :root {
   --bg: #fafaf9; --surface: #ffffff; --text: #1c1917; --muted: #78716c; --line: #e7e5e4;
   --accent: #2563eb; --accent-soft: #eef3ff; --hover: #f5f5f4; --shadow: 0 1px 2px rgba(0,0,0,.04);
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #8a63d2;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f0f10; --surface: #18181a; --text: #ececec; --muted: #9a9a9f; --line: #2a2a2e;
     --accent: #6b9bff; --accent-soft: #1b2438; --hover: #202023; --shadow: none;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #9b7ae0;
   }
 }
 * { box-sizing: border-box; }
@@ -172,6 +172,7 @@ const CURVES = {
   val_auc: ['AUC (validação)', v => v.toFixed(3)],
   val_bacc: ['bAcc 1×resto (validação)', v => v.toFixed(3)],
   val_bacc_mc: ['bAcc multiclasse (validação)', v => v.toFixed(3)],
+  val_map: ['mAP (validação)', v => v.toFixed(3)],
   val_loss: ['Loss (validação)', v => v.toFixed(3)],
   train_loss: ['Loss (treino)', v => v.toFixed(3)],
   lr: ['Learning rate', v => v.toExponential(1)],
@@ -303,7 +304,7 @@ function lineChart(series, { height = 300, yFmt = v => v.toFixed(2), legend = tr
 
 /* ---------- gráfico de barras agrupadas (SVG) ---------- */
 // Métricas exibidas; a ordem fixa a cor (--s1..--s5).
-const BAR_KEYS = ['auc', 'balanced_accuracy', 'sensitivity', 'specificity', 'f1'];
+const BAR_KEYS = ['auc', 'balanced_accuracy', 'multiclass_bacc', 'sensitivity', 'specificity', 'f1'];
 
 function barChart(rows, width, height = 340) {
   const wrap = document.createElement('div');
@@ -625,11 +626,14 @@ function viewModels() {
   }
   let hist = '', info = '';
   if (h?.val_auc?.length) {
-    const bi = h.val_auc.indexOf(Math.max(...h.val_auc));
+    // melhor época gravada pelo treino (depende de --monitor); históricos antigos: maior AUC
+    const bi = h.best_epoch ? h.best_epoch - 1 : h.val_auc.indexOf(Math.max(...h.val_auc));
+    const monKey = { auc: 'val_auc', bacc_mc: 'val_bacc_mc', map: 'val_map' }[h.monitor] ?? 'val_auc';
+    const monName = { val_auc: 'AUC', val_bacc_mc: 'bAcc multiclasse', val_map: 'mAP' }[monKey];
     info = `<div class="grid stats" style="margin-top:12px">
       <div class="card stat"><div class="k">Épocas executadas</div><div class="v">${h.val_auc.length}</div></div>
       <div class="card stat"><div class="k">Melhor época</div><div class="v">${bi + 1}</div></div>
-      <div class="card stat"><div class="k">Melhor AUC (val)</div><div class="v">${num(h.val_auc[bi])}</div></div>
+      <div class="card stat"><div class="k">Melhor ${monName} (val)</div><div class="v">${num(h[monKey][bi])}</div></div>
       <div class="card stat"><div class="k">Parâmetros</div><div class="v">${S.metrics[m]?.params != null ? (S.metrics[m].params / 1e6).toFixed(1).replace('.', ',') + ' M' : '—'}</div></div></div>`;
     hist = `<h2>Treinamento</h2><div class="grid two">
       <div class="card"><div class="sub">Loss</div><div id="h-loss"></div></div>
@@ -655,7 +659,7 @@ function mountModels() {
   const mk = (id, keys) => { const host = $(id); if (!host) return;
     host.replaceChildren(lineChart(keys.map(([k, name, color]) => ({ name, color, values: h[k] || [] })), { height: 240, yFmt: v => v.toFixed(2) })); };
   mk('#h-loss', [['train_loss', 'treino', PALETTE[0]], ['val_loss', 'validação', PALETTE[1]]]);
-  mk('#h-val', [['val_auc', 'AUC', PALETTE[0]], ['val_bacc', 'bAcc 1×resto', PALETTE[2]], ['val_bacc_mc', 'bAcc multiclasse', PALETTE[3]]]);
+  mk('#h-val', [['val_auc', 'AUC', PALETTE[0]], ['val_bacc', 'bAcc 1×resto', PALETTE[2]], ['val_bacc_mc', 'bAcc multiclasse', PALETTE[3]], ['val_map', 'mAP', PALETTE[4]]]);
 }
 
 function viewFiles() {

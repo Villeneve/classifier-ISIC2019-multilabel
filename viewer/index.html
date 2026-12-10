@@ -477,7 +477,7 @@ function thrToggle() {
 function viewOverview() {
   const rows = rowsData();
   const best = k => rows.reduce((a, r) => (r[k] ?? -1) > (a?.[k] ?? -1) ? r : a, null);
-  const bAuc = best('auc'), bSens = best('sensitivity'), bSpec = best('specificity');
+  const bAuc = best('auc'), bBacc = best('balanced_accuracy'), bSens = best('sensitivity'), bSpec = best('specificity');
   const stat = (k, r, key) => `<div class="card stat"><div class="k">${k}</div><div class="v">${r ? num(r[key]) : '—'}</div><div class="s">${r ? esc(r.m) : ''}</div></div>`;
 
   const sorted = [...rows].sort((a, b) => {
@@ -495,7 +495,7 @@ function viewOverview() {
     <div class="toolbar"><span class="sub">Métricas no conjunto de teste</span><span class="spacer"></span>${thrToggle()}</div>
     <div class="grid stats">
       <div class="card stat"><div class="k">Modelos</div><div class="v">${rows.length}</div><div class="s">avaliados</div></div>
-      ${stat('Melhor AUC', bAuc, 'auc')}${stat('Maior sensibilidade', bSens, 'sensitivity')}${stat('Maior especificidade', bSpec, 'specificity')}
+      ${stat('Melhor AUC', bAuc, 'auc')}${stat('Melhor bAcc', bBacc, 'balanced_accuracy')}${stat('Maior sensibilidade', bSens, 'sensitivity')}${stat('Maior especificidade', bSpec, 'specificity')}
     </div>
     <h2>Comparação</h2>
     <div class="card tablewrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>

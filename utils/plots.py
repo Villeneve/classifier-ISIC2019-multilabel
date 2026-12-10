@@ -62,6 +62,33 @@ def plot_confusion(cms, path, title="Matrizes de confusão"):
     plt.close(fig)
 
 
+def plot_full_confusion(conf_thr, conf_argmax, classes, support, path, title="Matriz de confusão completa"):
+    """Duas matrizes classe real x classe prevista, normalizadas pelo nº de imagens reais da classe, com as contagens escritas.
+
+    conf_thr [C, C+1]: previsão pelo limiar de cada classe (última coluna = nenhuma classe).
+    conf_argmax [C, C]: classe de maior probabilidade.
+    support [C]: imagens reais de cada classe (denominador das porcentagens).
+    """
+    support = np.asarray(support)
+    panels = [(np.asarray(conf_thr), list(classes) + ["nenhuma"], "Limiar por classe (uma imagem pode ter várias previsões)"),
+              (np.asarray(conf_argmax), list(classes), "Classe de maior probabilidade (uma previsão por imagem)")]
+    fig, axes = plt.subplots(1, 2, figsize=(17, 7.5))
+    for ax, (m, cols, sub) in zip(axes, panels):
+        frac = m / np.maximum(support, 1)[:, None]  # % das imagens reais da classe
+        ax.imshow(frac, cmap="Blues", vmin=0, vmax=1)
+        for i in range(m.shape[0]):
+            for j in range(m.shape[1]):
+                ax.text(j, i, f"{m[i, j]}\n{frac[i, j] * 100:.0f}%", ha="center", va="center", fontsize=8,
+                        color="white" if frac[i, j] > 0.5 else "black")
+        ax.set(title=sub, xticks=range(len(cols)), yticks=range(len(classes)), xticklabels=cols,
+               yticklabels=classes, xlabel="previsto", ylabel="real")
+        ax.title.set_fontsize(10)
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
 def plot_comparison(results, path, keys=("auc", "balanced_accuracy", "sensitivity", "specificity", "f1")):
     """results: {modelo: {métrica: valor}} (teste)."""
     names = list(results)

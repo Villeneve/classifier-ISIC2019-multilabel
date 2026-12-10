@@ -307,13 +307,26 @@ guarda, em `test_youden` e `test_0.5`:
 
 Classes sem positivos (ou sem negativos) no conjunto avaliado ficam de fora das médias macro (valor `null` no JSON).
 
+- **`confusion_thr`** e **`confusion_argmax`**: matrizes de confusão entre todas as classes (linha = classe real,
+  coluna = classe prevista). Em `confusion_thr` [C, C+1], a previsão usa o limiar de cada classe, então uma imagem
+  pode cair em várias colunas, e a última coluna conta as imagens sem nenhuma previsão. Em `confusion_argmax`
+  [C, C], cada imagem conta só na classe de maior probabilidade.
+
+**Por que a precisão e o exact match saem baixos com o limiar de Youden:** o Youden maximiza
+`sensibilidade − (1 − especificidade)` e ignora a prevalência. Em classes raras ele escolhe um limiar baixo, que
+acerta quase todos os positivos à custa de muitos falsos positivos, e a precisão cai. Como cada classe tem limiar
+próprio, uma mesma imagem costuma passar do limiar de várias classes, o que reduz o `exact_match`. A acurácia macro
+também fica alta porque a maioria dos pares (imagem, classe) é negativa; prefira a `balanced_accuracy`, o AUC e o AP.
+O `confusion_argmax` mostra o desempenho como num problema multiclasse.
+
 ## Saídas (`outputs/`)
 ```
 split.json  summary.json  comparison.png
-<modelo>/best.pt  history.json  history.png  metrics.json  roc.png  confusion.png  summary.txt
+<modelo>/best.pt  history.json  history.png  metrics.json  roc.png  confusion.png  confusion_full.png  summary.txt
 <modelo>_embedd/   os mesmos arquivos, para execuções com --embedd
 ```
-`roc.png` traz uma curva ROC por classe e `confusion.png`, uma matriz de confusão 2×2 por classe.
+`roc.png` traz uma curva ROC por classe, `confusion.png`, uma matriz 2×2 por classe e `confusion_full.png`, a matriz
+completa classe real × classe prevista (limiar por classe e argmax, com contagens e porcentagens).
 O `metrics.json` traz as métricas de teste, o número de parâmetros e a configuração do treino (`run`).
 
 > Resultados de versões anteriores do projeto (classificação binária benigno × maligno) não são compatíveis: use

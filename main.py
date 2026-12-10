@@ -26,7 +26,7 @@ from data.dataset import CLASSES, check_drop, kept_classes, make_loaders
 from engine.metrics import class_thresholds, multilabel_metrics, roc_auc, roc_curve
 from engine.train import fit, predict
 from models.factory import build_model
-from utils.plots import plot_comparison, plot_confusion, plot_history, plot_roc
+from utils.plots import plot_comparison, plot_confusion, plot_full_confusion, plot_history, plot_roc
 from utils.results import clear_results, merge_summary
 from utils.seed import set_seed
 
@@ -140,6 +140,11 @@ def run_model(name, cfg):
     plot_roc(curves, os.path.join(out, "roc.png"), f"ROC por classe - {label}")
     plot_confusion({c: m["confusion"] for c, m in res["test_youden"]["per_class"].items()},
                    os.path.join(out, "confusion.png"), f"{label} (limiar de Youden por classe)")
+
+    ty = res["test_youden"]
+    plot_full_confusion(ty["confusion_thr"], ty["confusion_argmax"], classes,
+                        [m["support"] for m in ty["per_class"].values()],
+                        os.path.join(out, "confusion_full.png"), f"{label} - matriz de confusão completa (teste)")
 
     del model, fwd, loaders
     gc.collect()

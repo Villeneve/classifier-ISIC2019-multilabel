@@ -26,7 +26,7 @@ import sys
 from datetime import datetime, timezone
 
 template, outputs, dest = sys.argv[1:]
-IMAGES = ("history.png", "roc.png", "confusion.png")
+IMAGES = ("history.png", "roc.png", "confusion.png", "confusion_full.png")
 
 
 def read_text(path):

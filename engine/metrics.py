@@ -69,13 +69,45 @@ def compute_metrics(y, p, thr=0.5):
 
 
 def average_precision(y, p):
-    """Área sob a curva precisão x revocação (média da precisão nos positivos, por ordem de score)."""
+    """Precisão média (AP): soma de (revocação_n - revocação_n-1) * precisão_n nos limiares distintos de `p`.
+
+    Probabilidades empatadas entram juntas no mesmo limiar (como no scikit-learn), sem depender da ordem.
+    """
     y = np.asarray(y).astype(int)
     if y.sum() == 0:
         return float("nan")
-    ys = y[np.argsort(-np.asarray(p, dtype=np.float64), kind="mergesort")]
-    tps = np.cumsum(ys)
-    return float((tps / np.arange(1, len(ys) + 1))[ys == 1].mean())
+    p = np.asarray(p, dtype=np.float64)
+    order = np.argsort(-p, kind="mergesort")
+    ys, ps = y[order], p[order]
+    idx = np.r_[np.where(np.diff(ps))[0], len(ps) - 1]
+    tps = np.cumsum(ys)[idx]
+    prec = tps / (idx + 1)
+    rec = tps / y.sum()
+    return float(np.sum(np.diff(np.r_[0.0, rec]) * prec))
+
+
+def full_confusion(Y, P, thrs):
+    """Matrizes de confusão entre todas as classes (linhas = classe real, uma linha por rótulo verdadeiro).
+
+    - `thr` [C, C+1]: em [i, j], quantas imagens da classe i foram previstas com a classe j (probabilidade >=
+      limiar de j); a última coluna conta as imagens em que nenhuma classe passou do limiar. A diagonal são os
+      acertos (VP); como cada classe tem limiar próprio, uma linha pode somar mais que o total da classe.
+    - `argmax` [C, C]: em [i, j], quantas imagens da classe i tiveram a classe j como a de maior probabilidade
+      (cada imagem recebe uma só previsão, como num problema multiclasse).
+    """
+    Y = np.asarray(Y).astype(int)
+    P = np.asarray(P, dtype=np.float64)
+    C = Y.shape[1]
+    pred = P >= np.broadcast_to(np.asarray(thrs, dtype=np.float64), (C,))
+    top = P.argmax(axis=1)
+    thr_m = np.zeros((C, C + 1), dtype=int)
+    arg_m = np.zeros((C, C), dtype=int)
+    for i in range(C):
+        sel = Y[:, i] == 1
+        thr_m[i, :C] = pred[sel].sum(axis=0)
+        thr_m[i, C] = int((~pred[sel].any(axis=1)).sum())
+        arg_m[i] = np.bincount(top[sel], minlength=C)
+    return thr_m.tolist(), arg_m.tolist()
 
 
 def _clean(v):
@@ -119,4 +151,5 @@ def multilabel_metrics(Y, P, thrs, classes):
            ("accuracy", "balanced_accuracy", "sensitivity", "specificity", "precision", "f1", "auc")},
            "map": macro["ap"], "exact_match": float((pred == (Y == 1)).all(axis=1).mean()),
            "hamming_loss": float((pred != (Y == 1)).mean()), "per_class": per_class}
+    out["confusion_thr"], out["confusion_argmax"] = full_confusion(Y, P, thrs)
     return out

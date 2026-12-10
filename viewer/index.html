@@ -383,7 +383,7 @@ async function combined() {
 }
 
 /* ---------- snapshot (.html autossuficiente) ---------- */
-const IMAGES = ['history.png', 'roc.png', 'confusion.png'];
+const IMAGES = ['history.png', 'roc.png', 'confusion.png', 'confusion_full.png'];
 const dataUrl = blob => new Promise((ok, fail) => {
   const r = new FileReader();
   r.onload = () => ok(r.result); r.onerror = () => fail(r.error);
@@ -634,7 +634,7 @@ function viewModels() {
       <div class="card"><div class="sub">Loss</div><div id="h-loss"></div></div>
       <div class="card"><div class="sub">Validação</div><div id="h-val"></div></div></div>`;
   }
-  const imgs = [['history.png', 'Curvas de treino'], ['roc.png', 'Curvas ROC por classe'], ['confusion.png', 'Matrizes de confusão por classe']]
+  const imgs = [['history.png', 'Curvas de treino'], ['roc.png', 'Curvas ROC por classe'], ['confusion.png', 'Matrizes de confusão por classe'], ['confusion_full.png', 'Matriz de confusão completa']]
     .filter(([p]) => has(`${m}/${p}`)).map(([p, l]) =>
       `<figure><img data-act="zoom" src="${urlFor(`${m}/${p}`)}" alt="${l}" onerror="this.closest('figure').remove()" loading="lazy"><figcaption>${l}</figcaption></figure>`).join('');
 

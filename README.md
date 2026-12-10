@@ -299,6 +299,12 @@ guarda, em `test_youden` e `test_0.5`:
 
 - **Médias macro** (média simples entre as classes, nas mesmas chaves de antes): `auc`, `balanced_accuracy`,
   `sensitivity`, `specificity`, `precision`, `f1`, `accuracy` e `threshold`.
+- **`multiclass_bacc`**: acurácia balanceada **multiclasse** (a do desafio ISIC): média, entre as classes, da fração
+  de imagens da classe em que ela foi a de maior probabilidade (diagonal normalizada de `confusion_argmax`). Não usa
+  limiares e tem chute 1/C, então é o número comparável com a literatura do ISIC-2019.
+- **`balanced_accuracy`**: bAcc **um-contra-o-resto**: `(sensibilidade + especificidade) / 2` por classe, depois a
+  média. A especificidade é alta quase sempre (7 de 8 classes são negativas em cada coluna), então ela fica acima da
+  multiclasse e tem chute 0,5. Não compare com trabalhos que reportam a multiclasse.
 - **`map`**: média da precisão média (AP) por classe.
 - **`exact_match`**: fração de imagens com *todos* os rótulos previstos corretamente.
 - **`hamming_loss`**: fração de pares (imagem, classe) previstos errado.
@@ -316,7 +322,7 @@ Classes sem positivos (ou sem negativos) no conjunto avaliado ficam de fora das 
 `sensibilidade − (1 − especificidade)` e ignora a prevalência. Em classes raras ele escolhe um limiar baixo, que
 acerta quase todos os positivos à custa de muitos falsos positivos, e a precisão cai. Como cada classe tem limiar
 próprio, uma mesma imagem costuma passar do limiar de várias classes, o que reduz o `exact_match`. A acurácia macro
-também fica alta porque a maioria dos pares (imagem, classe) é negativa; prefira a `balanced_accuracy`, o AUC e o AP.
+também fica alta porque a maioria dos pares (imagem, classe) é negativa; prefira a bAcc multiclasse, o AUC e o AP.
 O `confusion_argmax` mostra o desempenho como num problema multiclasse.
 
 ## Saídas (`outputs/`)

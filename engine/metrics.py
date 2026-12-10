@@ -152,4 +152,9 @@ def multilabel_metrics(Y, P, thrs, classes):
            "map": macro["ap"], "exact_match": float((pred == (Y == 1)).all(axis=1).mean()),
            "hamming_loss": float((pred != (Y == 1)).mean()), "per_class": per_class}
     out["confusion_thr"], out["confusion_argmax"] = full_confusion(Y, P, thrs)
+    # Acurácia balanceada multiclasse (a do desafio ISIC): média da revocação por classe, com a previsão = argmax.
+    # Não depende dos limiares. Classes sem imagens reais ficam de fora da média.
+    arg = np.asarray(out["confusion_argmax"], dtype=float)
+    sup = arg.sum(axis=1)
+    out["multiclass_bacc"] = _clean((np.diag(arg)[sup > 0] / sup[sup > 0]).mean()) if (sup > 0).any() else None
     return out

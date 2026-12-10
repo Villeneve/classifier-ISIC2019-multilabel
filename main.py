@@ -182,9 +182,9 @@ def main():
         plot_comparison(table, os.path.join(cfg.out_dir, "comparison.png"))
 
     print("\n* = treinado nesta execução (médias entre classes, limiar de Youden por classe)")
-    print(f"{'modelo':30s} {'AUC':>6s} {'mAP':>6s} {'bAcc':>6s} {'Sens':>6s} {'Spec':>6s} {'F1':>6s}")
+    print(f"{'modelo':30s} {'AUC':>6s} {'mAP':>6s} {'bAcc':>6s} {'bAccMC':>6s} {'Sens':>6s} {'Spec':>6s} {'F1':>6s}")
     for n, m in sorted(table.items(), key=lambda kv: -kv[1]["auc"]):
-        print(f"{n + (' *' if n in done else ''):30s} {m['auc']:6.3f} {m.get('map', 0.0):6.3f} {m['balanced_accuracy']:6.3f} "
+        print(f"{n + (' *' if n in done else ''):30s} {m['auc']:6.3f} {m.get('map', 0.0):6.3f} {m['balanced_accuracy']:6.3f} {m.get('multiclass_bacc', 0.0):6.3f} "
               f"{m['sensitivity']:6.3f} {m['specificity']:6.3f} {m['f1']:6.3f}")
 
 

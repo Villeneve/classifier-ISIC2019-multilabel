@@ -164,7 +164,7 @@ const num = (v, d = 3) => (v == null || Number.isNaN(v)) ? '—' : Number(v).toF
 const PALETTE = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#64748b', '#dc2626', '#0d9488', '#4f46e5', '#65a30d'];
 
 const COLS = [
-  ['auc', 'AUC macro'], ['map', 'mAP'], ['exact_match', 'Exact match'], ['balanced_accuracy', 'Acc. bal.'], ['sensitivity', 'Sensib.'],
+  ['auc', 'AUC macro'], ['map', 'mAP'], ['exact_match', 'Exact match'], ['balanced_accuracy', 'bAcc 1×resto'], ['multiclass_bacc', 'bAcc multiclasse'], ['sensitivity', 'Sensib.'],
   ['specificity', 'Especif.'], ['precision', 'Precisão'], ['f1', 'F1'], ['threshold', 'Limiar'],
 ];
 const THR = { test_youden: 'Limiar de Youden', 'test_0.5': 'Limiar 0,5' };
@@ -477,7 +477,7 @@ function thrToggle() {
 function viewOverview() {
   const rows = rowsData();
   const best = k => rows.reduce((a, r) => (r[k] ?? -1) > (a?.[k] ?? -1) ? r : a, null);
-  const bAuc = best('auc'), bBacc = best('balanced_accuracy'), bSens = best('sensitivity'), bSpec = best('specificity');
+  const bAuc = best('auc'), bBacc = best('balanced_accuracy'), bMc = best('multiclass_bacc'), bSens = best('sensitivity'), bSpec = best('specificity');
   const stat = (k, r, key) => `<div class="card stat"><div class="k">${k}</div><div class="v">${r ? num(r[key]) : '—'}</div><div class="s">${r ? esc(r.m) : ''}</div></div>`;
 
   const sorted = [...rows].sort((a, b) => {
@@ -495,7 +495,7 @@ function viewOverview() {
     <div class="toolbar"><span class="sub">Métricas no conjunto de teste</span><span class="spacer"></span>${thrToggle()}</div>
     <div class="grid stats">
       <div class="card stat"><div class="k">Modelos</div><div class="v">${rows.length}</div><div class="s">avaliados</div></div>
-      ${stat('Melhor AUC', bAuc, 'auc')}${stat('Melhor bAcc', bBacc, 'balanced_accuracy')}${stat('Maior sensibilidade', bSens, 'sensitivity')}${stat('Maior especificidade', bSpec, 'specificity')}
+      ${stat('Melhor AUC', bAuc, 'auc')}${stat('Melhor bAcc 1×resto', bBacc, 'balanced_accuracy')}${stat('Melhor bAcc multiclasse', bMc, 'multiclass_bacc')}${stat('Maior sensibilidade', bSens, 'sensitivity')}${stat('Maior especificidade', bSpec, 'specificity')}
     </div>
     <h2>Comparação</h2>
     <div class="card tablewrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>
@@ -612,7 +612,7 @@ function viewModels() {
   const m = S.current;
   if (!m) return '<div class="empty">Sem modelos.</div>';
   const t = S.metrics[m]?.[S.thr], h = S.hist[m];
-  const cards = t ? [['AUC macro', t.auc], ['mAP', t.map], ['Exact match', t.exact_match], ['Acc. balanceada', t.balanced_accuracy], ['Sensibilidade', t.sensitivity],
+  const cards = t ? [['AUC macro', t.auc], ['mAP', t.map], ['Exact match', t.exact_match], ['bAcc 1×resto', t.balanced_accuracy], ['bAcc multiclasse', t.multiclass_bacc], ['Sensibilidade', t.sensitivity],
     ['Especificidade', t.specificity], ['Precisão', t.precision], ['F1', t.f1], ['Acurácia', t.accuracy], ['Hamming loss', t.hamming_loss]]
     .map(([k, v]) => `<div class="card stat"><div class="k">${k}</div><div class="v">${num(v)}</div></div>`).join('') : '';
   let cm = '';

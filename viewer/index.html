@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ISIC-2019 · Resultados</title>
+<title>ISIC-2019 multilabel · Resultados</title>
 <style>
 :root {
   --bg: #fafaf9; --surface: #ffffff; --text: #1c1917; --muted: #78716c; --line: #e7e5e4;
@@ -135,7 +135,7 @@ dialog img { max-width: 94vw; max-height: 90vh; border-radius: 10px; background:
 <div class="wrap">
   <header>
     <div>
-      <h1>ISIC-2019 · Resultados</h1>
+      <h1>ISIC-2019 multilabel · Resultados</h1>
       <div class="sub" id="status">Nenhuma pasta carregada</div>
     </div>
     <div class="actions-bar">
@@ -164,7 +164,7 @@ const num = (v, d = 3) => (v == null || Number.isNaN(v)) ? '—' : Number(v).toF
 const PALETTE = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#db2777', '#0891b2', '#ca8a04', '#64748b', '#dc2626', '#0d9488', '#4f46e5', '#65a30d'];
 
 const COLS = [
-  ['auc', 'AUC'], ['balanced_accuracy', 'Acc. bal.'], ['sensitivity', 'Sensib.'],
+  ['auc', 'AUC macro'], ['map', 'mAP'], ['exact_match', 'Exact match'], ['balanced_accuracy', 'Acc. bal.'], ['sensitivity', 'Sensib.'],
   ['specificity', 'Especif.'], ['precision', 'Precisão'], ['f1', 'F1'], ['threshold', 'Limiar'],
 ];
 const THR = { test_youden: 'Limiar de Youden', 'test_0.5': 'Limiar 0,5' };
@@ -513,9 +513,9 @@ const list = v => v.length ? v.join(', ') : 'nenhuma';
 const modelDefault = v => v ? String(v) : 'padrão de cada modelo';
 const GROUPS = [
   ['Dados', [
-    ['classes_malignant', 'Classes malignas', list], ['classes_benign', 'Classes benignas', list],
+    ['classes', 'Classes (rótulos de saída)', list],
     ['classes_dropped', 'Classes descartadas', list], ['val_frac', 'Fração de validação', v => dec(v * 100) + '%'],
-    ['pos_weight', 'Peso da classe maligna', v => num(v, 2)], ['subset', 'Subconjunto', v => v ? `${int(v)} por split` : 'não (dados completos)'],
+    ['pos_weight', 'Peso positivo por classe', v => Object.entries(v).map(([c, w]) => `${c} ${num(w, 1)}`).join(', ')], ['subset', 'Subconjunto', v => v ? `${int(v)} por split` : 'não (dados completos)'],
     ['cache_size', 'Imagens em cache', v => `${v} × ${v} px`], ['seed', 'Seed', String],
   ]],
   ['Treinamento', [
@@ -566,10 +566,10 @@ function viewTraining() {
   const splits = [['train', 'Treino'], ['val', 'Validação'], ['test', 'Teste']];
   const variants = distinct(models, r => r.splits && JSON.stringify(r.splits));
   const tables = variants.map(([json, ms]) => {
-    const s = JSON.parse(json);
+    const s = JSON.parse(json), cls = Object.keys(s.train?.per_class ?? s.val?.per_class ?? s.test?.per_class ?? {});
     return `<div class="card tablewrap">${variants.length > 1 ? `<div class="sub">${esc(ms.join(', '))}</div>` : ''}
-      <table><thead><tr><th>Split</th><th>Imagens</th><th>Malignas</th><th>Benignas</th></tr></thead><tbody>${splits.filter(([k]) => s[k]).map(([k, l]) =>
-        `<tr><td>${l}</td><td>${int(s[k].total)}</td><td>${int(s[k].malignant)}</td><td>${int(s[k].benign)}</td></tr>`).join('')}</tbody></table></div>`;
+      <table><thead><tr><th>Split</th><th>Imagens</th>${cls.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${splits.filter(([k]) => s[k]).map(([k, l]) =>
+        `<tr><td>${l}</td><td>${int(s[k].total)}</td>${cls.map(c => `<td>${int(s[k].per_class?.[c] ?? 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }).join('');
 
   const notes = [];
@@ -612,15 +612,15 @@ function viewModels() {
   const m = S.current;
   if (!m) return '<div class="empty">Sem modelos.</div>';
   const t = S.metrics[m]?.[S.thr], h = S.hist[m];
-  const cards = t ? [['AUC', t.auc], ['Acc. balanceada', t.balanced_accuracy], ['Sensibilidade', t.sensitivity],
-    ['Especificidade', t.specificity], ['Precisão', t.precision], ['F1', t.f1], ['Acurácia', t.accuracy], ['Limiar', t.threshold]]
+  const cards = t ? [['AUC macro', t.auc], ['mAP', t.map], ['Exact match', t.exact_match], ['Acc. balanceada', t.balanced_accuracy], ['Sensibilidade', t.sensitivity],
+    ['Especificidade', t.specificity], ['Precisão', t.precision], ['F1', t.f1], ['Acurácia', t.accuracy], ['Hamming loss', t.hamming_loss]]
     .map(([k, v]) => `<div class="card stat"><div class="k">${k}</div><div class="v">${num(v)}</div></div>`).join('') : '';
   let cm = '';
-  if (t?.confusion) {
-    const [[tn, fp], [fn, tp]] = t.confusion, r0 = (tn + fp) || 1, r1 = (fn + tp) || 1;
-    const c = (v, r, ok) => `<div class="c ${ok ? 'ok' : ''}"><b>${v}</b><small>${(v / r * 100).toFixed(1).replace('.', ',')}%</small></div>`;
-    cm = `<div class="cm"><div></div><div class="h">previsto benigno</div><div class="h">previsto maligno</div>
-      <div class="h">real benigno</div>${c(tn, r0, 1)}${c(fp, r0)}<div class="h">real maligno</div>${c(fn, r1)}${c(tp, r1, 1)}</div>`;
+  if (t?.per_class) {
+    const f = (v, d) => num(v, d ?? 3), cell = (v, d) => `<td>${f(v, d)}</td>`;
+    cm = `<table><thead><tr><th>Classe</th><th>Positivos</th><th>AUC</th><th>AP</th><th>Sensib.</th><th>Especif.</th><th>Precisão</th><th>F1</th><th>Limiar</th><th>VP</th><th>FP</th><th>FN</th><th>VN</th></tr></thead><tbody>${
+      Object.entries(t.per_class).map(([c, p]) => { const [[tn, fp], [fn, tp]] = p.confusion;
+        return `<tr><td>${esc(c)}</td><td>${p.support}</td>${cell(p.auc)}${cell(p.ap)}${cell(p.sensitivity)}${cell(p.specificity)}${cell(p.precision)}${cell(p.f1)}${cell(p.threshold, 2)}<td>${tp}</td><td>${fp}</td><td>${fn}</td><td>${tn}</td></tr>`; }).join('')}</tbody></table>`;
   }
   let hist = '', info = '';
   if (h?.val_auc?.length) {
@@ -634,7 +634,7 @@ function viewModels() {
       <div class="card"><div class="sub">Loss</div><div id="h-loss"></div></div>
       <div class="card"><div class="sub">Validação</div><div id="h-val"></div></div></div>`;
   }
-  const imgs = [['history.png', 'Curvas de treino'], ['roc.png', 'Curva ROC'], ['confusion.png', 'Matriz de confusão']]
+  const imgs = [['history.png', 'Curvas de treino'], ['roc.png', 'Curvas ROC por classe'], ['confusion.png', 'Matrizes de confusão por classe']]
     .filter(([p]) => has(`${m}/${p}`)).map(([p, l]) =>
       `<figure><img data-act="zoom" src="${urlFor(`${m}/${p}`)}" alt="${l}" onerror="this.closest('figure').remove()" loading="lazy"><figcaption>${l}</figcaption></figure>`).join('');
 
@@ -644,7 +644,7 @@ function viewModels() {
       <span class="spacer"></span>${thrToggle()}
     </div>
     <div class="grid stats">${cards}</div>${info}
-    <div class="grid two" style="margin-top:12px">${cm ? `<div class="card"><div class="sub" style="margin-bottom:10px">Matriz de confusão (teste)</div>${cm}</div>` : ''}</div>
+    ${cm ? `<div class="card tablewrap" style="margin-top:12px"><div class="sub" style="margin-bottom:10px">Métricas por classe (teste, ${esc(THR[S.thr])}; VP/FP/FN/VN = verdadeiros/falsos positivos/negativos)</div>${cm}</div>` : ''}
     ${hist}
     ${imgs ? `<h2>Imagens geradas</h2><div class="grid gallery">${imgs}</div>` : ''}
     ${has(`${m}/summary.txt`) ? `<h2>Arquitetura</h2><details data-lazy="${esc(m)}/summary.txt"><summary>torchinfo summary</summary><pre></pre></details>` : ''}`;

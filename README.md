@@ -1,7 +1,16 @@
-# Classificador ISIC-2019 (benigno × maligno)
+# Classificador ISIC-2019 multilabel
 
-Projeto em PyTorch para comparar arquiteturas (CNNs e ViT) na classificação binária do ISIC-2019.
-Classe positiva = **maligno** (1); negativa = **benigno** (0).
+Projeto em PyTorch para comparar arquiteturas (CNNs e ViT) na classificação **multilabel** do ISIC-2019: um único
+modelo prevê, de uma vez, a presença de cada uma das 8 classes (`MEL NV BCC AK BKL DF VASC SCC`).
+
+- **Saída:** 8 logits, um por classe, cada um passando por uma sigmoide independente (probabilidade da classe
+  estar presente). Não há softmax, então as probabilidades não precisam somar 1 e uma imagem pode ter mais de uma
+  classe ativa.
+- **Rótulo:** vetor multi-hot lido direto das colunas do `GroundTruth.csv`. O ISIC-2019 original traz uma classe por
+  imagem, então na prática quase todos os vetores têm um único 1; o código aceita mais de um.
+- **Perda:** `BCEWithLogitsLoss` com `pos_weight` por classe (negativos / positivos de cada classe no treino).
+- **Limiar:** um por classe (índice de Youden na validação), aplicado no teste.
+- **Métrica monitorada (early stopping):** AUC macro da validação.
 
 ## Ambiente-alvo
 RTX 5060 Ti 16 GB, Ubuntu 24.04, AMD FX-8320E, 32 GB RAM, Python 3.10.
@@ -29,10 +38,10 @@ ln -s /caminho/real/da/pasta/ISIC-2019 ISIC-2019
   causa da CPU fraca), redimensionado (lado menor = 450, antialias) com recorte central quadrado e salvo em
   `cache/{train,test}_450.npy` (uint8 `[N,3,450,450]`, ~15 GB + ~5 GB, lido com mmap). As próximas execuções
   só leem o cache. `--rebuild-cache` refaz o cache uma única vez por execução (não a cada modelo).
-- **Rótulo binário:** maligno = MEL, BCC, SCC; benigno = NV, BKL, DF, VASC (e AK, se não for descartada).
-- **Classes descartadas:** por padrão, **UNK e AK** (ver [`--drop`](#descartar-classes---drop)).
+- **Rótulo multilabel:** vetor multi-hot com as 8 classes, na ordem `MEL NV BCC AK BKL DF VASC SCC`.
+- **Classes descartadas:** por padrão, só **UNK** (sem rótulo; ver [`--drop`](#descartar-classes---drop)).
 - **Validação:** 15% do `train/`, separada **por lesão** (`lesion_id` do Metadata) para não vazar imagens da mesma
-  lesão entre treino e validação, estratificada por classe, seed fixa. O `test/` é usado só no teste final.
+  lesão entre treino e validação, estratificada pela classe principal da lesão, seed fixa. O `test/` é usado só no teste final.
   Os ids de cada split ficam em `outputs/split.json`.
 
 ## GPU
@@ -61,22 +70,21 @@ Opções úteis: `--gpu`, `--data-root`, `--models` ou `--all` (um ou outro), `-
 `--img-size`, `--num-workers`, `--drop`, `--cache-dir`, `--rebuild-cache`, `--cache-ram` (cache inteiro na RAM, ~15 GB), `--compile`, `--no-pretrained`, `--seed`.
 
 ### Descartar classes (`--drop`)
-Remove do treino, da validação **e do teste** as imagens das classes indicadas (colunas do `GroundTruth.csv`).
+Remove do treino, da validação **e do teste** as imagens que tenham alguma das classes indicadas (colunas do
+`GroundTruth.csv`) e tira essas classes da saída do modelo (que passa a ter menos logits).
 Aceita uma ou várias, sem diferenciar maiúsculas: `mel nv bcc ak bkl df vasc scc unk`.
 
 ```bash
-python main.py                          # padrão: remove unk e ak
-python main.py --drop ak df vasc        # remove unk (sempre), ak, df e vasc
-python main.py --drop df                # remove unk e df; AK volta, rotulada como benigna
-python main.py --drop                   # remove só unk
+python main.py                          # padrão: remove só unk (as 8 classes são previstas)
+python main.py --drop ak                # remove unk e ak: o modelo prevê 7 classes
+python main.py --drop ak df vasc        # remove unk, ak, df e vasc: 4 classes
 ```
 
-- A lista passada **substitui** o padrão: para continuar sem AK, inclua `ak`.
-- **UNK é sempre removida**, pois não tem rótulo benigno/maligno.
-- Precisa sobrar ao menos uma classe maligna e uma benigna. Por exemplo, `--drop mel bcc scc` é lido normalmente,
-  mas o programa para antes de treinar (e antes de `--clear` apagar algo), porque não restaria nenhuma maligna.
-- AK, quando mantida, é sempre benigna.
-- Execuções com `--drop` diferentes usam conjuntos diferentes e não são comparáveis. O cache não precisa ser refeito.
+- A lista passada **substitui** o padrão.
+- **UNK é sempre removida**, pois não tem rótulo.
+- Precisam sobrar ao menos 2 classes; senão o programa para antes de treinar (e antes de `--clear` apagar algo).
+- Execuções com `--drop` diferentes usam conjuntos e saídas diferentes e não são comparáveis. O cache não precisa ser
+  refeito.
 
 ### Idade como entrada extra (`--embedd`)
 Com `--embedd`, o modelo recebe a imagem e a idade do paciente (`age_approx` dos `Metadata.csv` de treino **e de
@@ -85,7 +93,7 @@ teste**), dividida por 100:
 ```
 imagem  -> extrator de features ----------------------------------> [D] --\
 idade/100 -> Linear(1,16) -> GELU -> Linear(16,32) -> GELU ------> [32] ---> concat [D+32]
-                                          -> BatchNorm1d(D+32) -> Linear(D+32, 1)
+                                          -> BatchNorm1d(D+32) -> Linear(D+32, C)
 ```
 
 ```bash
@@ -133,12 +141,12 @@ confirmação e não tem volta: os checkpoints `best.pt` e subpastas como `outpu
 ```
 main.py              orquestra: summary, treino, teste e comparação por modelo
 config.py            hiperparâmetros, modelos, tamanhos de entrada e batch por modelo
-data/dataset.py      CSVs, cache uint8 dos JPEGs, rótulo binário, split por lesão, DataLoaders, pos_weight
+data/dataset.py      CSVs, cache uint8 dos JPEGs, rótulo multi-hot, split por lesão, DataLoaders, pos_weight por classe
 data/augment.py      pré-processamento e augmentation em batch na GPU
-models/factory.py    modelos torchvision com cabeça de 1 logit
+models/factory.py    modelos torchvision com cabeça de C logits (um por classe)
 engine/train.py      loop de treino/validação, early stopping, checkpoint
-engine/metrics.py    AUC, ROC, sensibilidade, especificidade, F1... (numpy)
-utils/plots.py       curvas, ROC, matriz de confusão, comparação
+engine/metrics.py    AUC, AP, ROC, sensibilidade, especificidade, F1... por classe e médias macro (numpy)
+utils/plots.py       curvas, ROC por classe, matrizes de confusão por classe, comparação
 utils/results.py     junta os resultados de execuções anteriores em summary.json
 utils/seed.py        reprodutibilidade
 viewer/index.html    visualizador web dos resultados (ver seção abaixo)
@@ -191,12 +199,12 @@ o torchvision não a inclui.
 ## Visualizador de resultados (`viewer/index.html`)
 Página única (sem dependências) para explorar o que o `main.py` gera em `outputs/`: tabela comparativa
 ordenável, gráfico de barras por modelo (gerado dos `.json`, com métricas liga/desliga na legenda), curvas por época sobrepostas, detalhe por modelo (métricas, matriz de
-confusão, imagens `history/roc/confusion.png`, torchinfo), visualização dos `.json` e download de um
+confusão por classe, imagens `history/roc/confusion.png`, torchinfo), visualização dos `.json` e download de um
 **JSON combinado** com métricas e histórico de todos os modelos.
 
 No fim da Visão geral, **Estatísticas do treinamento** mostra o que não depende da arquitetura: classes usadas e
 descartadas, tamanho dos splits, épocas, paciência, learning rate, otimizador, dispositivo etc. Esses dados vêm da
-chave `run` de cada `metrics.json`. Se os modelos acumulados foram treinados com valores diferentes, cada valor
+chave `run` de cada `metrics.json` (inclui, por split, quantas imagens há de cada classe). Se os modelos acumulados foram treinados com valores diferentes, cada valor
 aparece destacado com os modelos que o usaram. Resultados gerados antes dessa chave existir precisam ser treinados
 de novo para aparecer no bloco.
 
@@ -256,15 +264,18 @@ Ordem de aplicação:
 - Não são usados: mudança de matiz (hue), blur, ruído, random erasing, MixUp, CutMix nem test-time augmentation.
 
 ## Decisões de projeto
-- **Saída de 1 logit** com `BCEWithLogitsLoss(pos_weight = n_benigno / n_maligno)` para o desbalanceamento.
+- **Saída de C logits** (C = classes usadas, 8 por padrão) com `BCEWithLogitsLoss(pos_weight)`, onde `pos_weight[c]`
+  = negativos / positivos da classe `c` no treino, para o desbalanceamento. Classes raras (DF, VASC) recebem pesos
+  altos; se o treino ficar instável, é o primeiro ponto a ajustar.
 - **Augmentation na GPU**: a CPU do alvo é fraca; o DataLoader só entrega tensores uint8 e
   rotação, flip, zoom, brilho, contraste e saturação são aplicados por amostra no batch em `cuda`
   (detalhes em [Data augmentation](#data-augmentation)).
 - **Velocidade/memória**: bf16, `channels_last`, `cudnn.benchmark`, `torch.compile` opcional.
-- **Treino**: AdamW + CosineAnnealing, early stopping pelo AUC de validação, melhor checkpoint restaurado.
+- **Treino**: AdamW + CosineAnnealing, early stopping pelo AUC macro de validação, melhor checkpoint restaurado.
 - **`--freeze-epochs`**: nessas épocas só a cabeça treina e os BatchNorm do extrator ficam em modo `eval` (as
   estatísticas dos pesos pré-treinados não mudam). O early stopping não leva o congelamento em conta.
-- **Limiar**: escolhido na validação (índice de Youden) e aplicado no teste; métricas em 0,5 também são salvas.
+- **Limiar**: um por classe, escolhido na validação (índice de Youden) e aplicado no teste; métricas em 0,5 também
+  são salvas. Classe sem positivos (ou sem negativos) na validação usa 0,5.
 
 ### Por que `torch.autocast(..., enabled=device.type == "cuda")`?
 O `autocast` executa as operações em precisão reduzida (aqui bfloat16) para ganhar velocidade e
@@ -282,10 +293,28 @@ bf16 não precisa de `GradScaler`. A **camada de saída** (`Fp32Linear`) roda em
 em bf16 os logits teriam só ~3 dígitos de precisão e gerariam muitos empates nas probabilidades (AUC, ROC e
 limiar de Youden).
 
+## Métricas
+Cada classe é avaliada como um problema binário próprio (presente × ausente), com limiar próprio. O `metrics.json`
+guarda, em `test_youden` e `test_0.5`:
+
+- **Médias macro** (média simples entre as classes, nas mesmas chaves de antes): `auc`, `balanced_accuracy`,
+  `sensitivity`, `specificity`, `precision`, `f1`, `accuracy` e `threshold`.
+- **`map`**: média da precisão média (AP) por classe.
+- **`exact_match`**: fração de imagens com *todos* os rótulos previstos corretamente.
+- **`hamming_loss`**: fração de pares (imagem, classe) previstos errado.
+- **`per_class`**: para cada classe, as métricas acima, o `ap`, o `support` (positivos no teste), o limiar usado e a
+  matriz de confusão `[[VN, FP], [FN, VP]]`.
+
+Classes sem positivos (ou sem negativos) no conjunto avaliado ficam de fora das médias macro (valor `null` no JSON).
+
 ## Saídas (`outputs/`)
 ```
 split.json  summary.json  comparison.png
 <modelo>/best.pt  history.json  history.png  metrics.json  roc.png  confusion.png  summary.txt
 <modelo>_embedd/   os mesmos arquivos, para execuções com --embedd
 ```
+`roc.png` traz uma curva ROC por classe e `confusion.png`, uma matriz de confusão 2×2 por classe.
 O `metrics.json` traz as métricas de teste, o número de parâmetros e a configuração do treino (`run`).
+
+> Resultados de versões anteriores do projeto (classificação binária benigno × maligno) não são compatíveis: use
+> `--clear` ou outro `--out-dir` para não misturá-los.

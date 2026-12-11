@@ -78,6 +78,7 @@ td.name { font-weight: 500; }
 .chart .guide { stroke: var(--muted); stroke-dasharray: 3 3; }
 .tip { position: absolute; top: 8px; display: none; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 2; min-width: 130px; }
 .tip div { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tip div.hl { background: var(--accent-soft); font-weight: 600; border-radius: 4px; margin: 0 -4px; padding: 1px 4px; }
 .tip span { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -283,22 +284,29 @@ function lineChart(series, { height = 300, yFmt = v => v.toFixed(2), legend = tr
     g += `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" points="${pts.map(p => p.join(',')).join(' ')}"/>`;
     if (n <= 40) g += pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="${s.color}"/>`).join('');
   }
-  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${g}<line class="guide" y1="${m.t}" y2="${H - m.b}" style="display:none"/></svg><div class="tip"></div>`
+  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${g}<line class="guide" y1="${m.t}" y2="${H - m.b}" style="display:none"/><circle class="mark" r="6" fill="none" stroke-width="2.5" style="display:none"/></svg><div class="tip"></div>`
     + (legend ? `<div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>` : '');
 
-  const svg = $('svg', wrap), guide = $('.guide', wrap), tip = $('.tip', wrap);
+  const svg = $('svg', wrap), guide = $('.guide', wrap), tip = $('.tip', wrap), mark = $('.mark', wrap);
   wrap.addEventListener('mousemove', ev => {
     const r = svg.getBoundingClientRect();
     const px = (ev.clientX - r.left) / r.width * W;
     const i = Math.max(0, Math.min(n - 1, Math.round((px - m.l) / (W - m.l - m.r) * (n - 1))));
     guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i)); guide.style.display = '';
-    tip.innerHTML = `<b>Epoch ${i + 1}</b>` + series.map(s => Number.isFinite(s.values[i])
-      ? `<div><i style="background:${s.color}"></i>${esc(s.name)}<span>${yFmt(s.values[i])}</span></div>` : '').join('');
+    const py = (ev.clientY - r.top) / r.height * H;
+    const rows = series.filter(s => Number.isFinite(s.values[i])).sort((a, b) => b.values[i] - a.values[i]);
+    const near = rows.reduce((best, s) => !best || Math.abs(y(s.values[i]) - py) < Math.abs(y(best.values[i]) - py) ? s : best, null);
+    tip.innerHTML = `<b>Epoch ${i + 1}</b>` + rows.map(s =>
+      `<div${s === near ? ' class="hl"' : ''}><i style="background:${s.color}"></i>${esc(s.name)}<span>${yFmt(s.values[i])}</span></div>`).join('');
+    if (near) {
+      mark.setAttribute('cx', x(i)); mark.setAttribute('cy', y(near.values[i]));
+      mark.setAttribute('stroke', near.color); mark.style.display = '';
+    } else mark.style.display = 'none';
     tip.style.display = 'block';
     const left = x(i) / W * r.width;
     tip.style.left = (left > r.width / 2 ? left - tip.offsetWidth - 12 : left + 12) + 'px';
   });
-  wrap.addEventListener('mouseleave', () => { guide.style.display = 'none'; tip.style.display = 'none'; });
+  wrap.addEventListener('mouseleave', () => { guide.style.display = 'none'; mark.style.display = 'none'; tip.style.display = 'none'; });
   return wrap;
 }
 

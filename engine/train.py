@@ -80,14 +80,16 @@ def fit(model, fwd, loaders, cfg, size, pos_weight, classes, out_dir):
         for k, v in zip(hist, (run / max(n, 1), vloss, auc, bacc, bacc_mc, vmap, opt.param_groups[0]["lr"])):
             hist[k].append(float(v))
         print(f"ep {ep + 1:02d} | train {hist['train_loss'][-1]:.4f} | val {vloss:.4f} "
-              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f} | bAcc_mc {bacc_mc:.4f} | mAP {vmap:.4f}")
+              f"| AUC macro {auc:.4f} | bAcc macro {bacc:.4f} | bAcc_mc {bacc_mc:.4f} | mAP {vmap:.4f}", end="")
 
         # Melhor época = maior valor da métrica monitorada; com outra que não a AUC, a AUC desempata.
         score = (hist[mon_hist][-1], auc if cfg.monitor != "auc" else 0.0)
         if score > best:
             best, best_ep, bad = score, ep + 1, 0
             torch.save(model.state_dict(), ckpt)
+            print(" <--")  # checkpoint salvo nesta época
         else:
+            print()
             bad += 1
             if bad >= cfg.patience:
                 print(f"Early stopping na época {ep + 1}")
